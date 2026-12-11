@@ -48,8 +48,8 @@ function privilegedDatabase() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-async function publicProfileOwner(slug: string, client = database()) {
-  const { data, error } = await client
+async function publicProfileOwner(slug: string) {
+  const { data, error } = await database()
     .from("BookingProfiles")
     .select("user_id")
     .eq("slug", slug)
@@ -155,20 +155,21 @@ export async function getBusyPeriods(slug: string, date: string) {
       { appointment_start_time: "09:00:00", appointment_end_time: "10:00:00" },
       ...scheduleBlockPeriods(date, demoScheduleBlocks),
     ];
-  const client = database();
+  // Appointments and ScheduleBlocks are private to the stylist; only times leave the server.
+  const privileged = privilegedDatabase();
   const [appointments, owner] = await Promise.all([
-    client
+    privileged
       .from("Appointments")
       .select("appointment_start_time,appointment_end_time")
       .eq("stylist_slug", slug)
       .eq("appointment_date", date)
       .neq("status", "cancelled"),
     // ScheduleBlocks belongs to the stylist's user, not the booking profile's id.
-    publicProfileOwner(slug, client),
+    publicProfileOwner(slug),
   ]);
   if (appointments.error || !owner)
     throw new Error("We couldn’t check availability. Please try again.");
-  const { data, error } = await privilegedDatabase()
+  const { data, error } = await privileged
     .from("ScheduleBlocks")
     .select("date,start_time,end_time,is_daily,is_weekly,days_of_week")
     .eq("user_id", owner)

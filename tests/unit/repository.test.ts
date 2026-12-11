@@ -189,12 +189,15 @@ describe("busy periods repository", () => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       requests.push(url);
       const table = url.pathname.split("/").at(-1);
+      const serverKey = new Headers(init?.headers).get("apikey") === "test-server-secret";
+      // The public key has no access to appointments.
+      if (table === "Appointments" && !serverKey)
+        return Response.json(
+          { code: "42501", message: "permission denied for table Appointments" },
+          { status: 401 },
+        );
       // RLS can silently hide private blocks from a successful anonymous read.
-      if (
-        table === "ScheduleBlocks" &&
-        new Headers(init?.headers).get("apikey") !== "test-server-secret"
-      )
-        return Response.json([]);
+      if (table === "ScheduleBlocks" && !serverKey) return Response.json([]);
       if ((table === "ScheduleBlocks" && blockError) || (table === "BookingProfiles" && ownerError))
         return Response.json(
           { code: "42501", message: "private database details" },
@@ -291,7 +294,9 @@ describe("busy periods repository", () => {
     const requests = await mockReads();
     const { getBusyPeriods } = await import("@/lib/server/repository");
     await expect(getBusyPeriods("jane-doe", date)).rejects.toThrow();
-    expect(requests.some((url) => url.pathname.endsWith("/ScheduleBlocks"))).toBe(false);
+    expect(requests.some((url) => /\/(Appointments|ScheduleBlocks)$/.test(url.pathname))).toBe(
+      false,
+    );
   });
 
   it("fails closed when blocks cannot be read", async () => {
