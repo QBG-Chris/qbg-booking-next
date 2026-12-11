@@ -10,6 +10,7 @@ import { DatePicker } from "./date-picker";
 import { DetailsForm, type DetailErrors } from "./details-form";
 import { AppointmentOverview } from "./appointment-overview";
 import { Review } from "./review";
+import { WaitlistForm } from "./waitlist-form";
 import { availableSlots, detailsSchema, duration, money } from "@/lib/booking";
 import {
   busyPeriodSchema,
@@ -332,6 +333,19 @@ export function BookingFlow({
                 setAvailabilityError("");
                 setRetry((current) => current + 1);
               }}
+              waitlist={
+                service && (
+                  <WaitlistForm
+                    // A new day or service is a new request.
+                    key={`${service.id}-${date}`}
+                    profile={profile}
+                    service={service}
+                    date={date}
+                    details={details}
+                    onDetails={setDetails}
+                  />
+                )
+              }
             />
           )}
           {step === 2 && (

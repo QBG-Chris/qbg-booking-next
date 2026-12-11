@@ -12,6 +12,7 @@ import {
   type SocialLink,
 } from "../models";
 import { BookingRequestConflict, scheduleBlockPeriods } from "../booking";
+import type { WaitlistEntry } from "../waitlist";
 import {
   demoAvailability,
   demoProfile,
@@ -226,4 +227,34 @@ export async function createBooking(
     .union([z.number().int().positive(), z.string().regex(/^\d+$/)])
     .transform(String)
     .parse(data);
+}
+
+/**
+ * Adds someone to the stylist's private waitlist. They become a client only when the stylist
+ * books them. Retrying with the same key, or joining again for the same day, adds nothing.
+ */
+export async function joinWaitlist(slug: string, entry: WaitlistEntry, requestKey: string) {
+  if (isDemo) return;
+  const failed = new Error("You couldn’t be added to the waitlist. Please try again.");
+  const owner = await publicProfileOwner(slug);
+  if (!owner) throw failed;
+  const waitlist = () => privilegedDatabase().from("Waitlist");
+  const existing = await waitlist()
+    .select("waitlist_id", { count: "exact", head: true })
+    .eq("user_id", owner)
+    .eq("client_phone", entry.client_phone)
+    .eq("earliest_date", entry.earliest_date)
+    .neq("status", "booked");
+  if (!existing.error && existing.count) return;
+  const { error, status } = await waitlist().insert({
+    ...entry,
+    user_id: owner,
+    source: "online",
+    request_key: requestKey,
+  });
+  // 23505: this request key was already saved by an attempt whose response was lost.
+  if (!error || error.code === "23505") return;
+  // Database details can contain client data, so log only the failure code and status.
+  console.error("[waitlist] Joining failed.", { code: error.code, status });
+  throw failed;
 }

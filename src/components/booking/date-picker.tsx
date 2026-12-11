@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { CalendarDays, LoaderCircle } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ export function DatePicker({
   onDate,
   onTime,
   onRetry,
+  waitlist,
 }: {
   date: string;
   time: string;
@@ -28,6 +30,8 @@ export function DatePicker({
   onDate: (value: string) => void;
   onTime: (value: string) => void;
   onRetry: () => void;
+  /** Shown when the chosen day is full. */
+  waitlist: ReactNode;
 }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -90,13 +94,16 @@ export function DatePicker({
               </AlertDescription>
             </Alert>
           ) : !slots.length ? (
-            <Alert>
-              <CalendarDays />
-              <AlertTitle>No available times for this date</AlertTitle>
-              <AlertDescription>
-                Try another day to find a time that works for you.
-              </AlertDescription>
-            </Alert>
+            <div className="space-y-4">
+              <Alert>
+                <CalendarDays />
+                <AlertTitle>No available times for this date</AlertTitle>
+                <AlertDescription>
+                  Try another day, or join the waitlist to hear about an opening.
+                </AlertDescription>
+              </Alert>
+              {waitlist}
+            </div>
           ) : (
             <fieldset className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               <legend className="sr-only">Choose an appointment time</legend>
