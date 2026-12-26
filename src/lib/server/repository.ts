@@ -11,7 +11,7 @@ import {
   type BookingPayload,
   type SocialLink,
 } from "../models";
-import { BookingRequestConflict, scheduleBlockPeriods } from "../booking";
+import { BookingRequestConflict, BookingTimeUnavailable, scheduleBlockPeriods } from "../booking";
 import type { WaitlistEntry } from "../waitlist";
 import {
   demoAvailability,
@@ -49,7 +49,8 @@ function privilegedDatabase() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-async function publicProfileOwner(slug: string) {
+/** Memoized per server render, since a page's services, hours and links all belong to the owner. */
+const publicProfileOwner = cache(async (slug: string) => {
   const { data, error } = await database()
     .from("BookingProfiles")
     .select("user_id")
@@ -57,6 +58,43 @@ async function publicProfileOwner(slug: string) {
     .maybeSingle();
   if (error) throw new Error("We couldn’t load this stylist. Please try again.");
   return data ? z.object({ user_id: z.string().min(1) }).parse(data).user_id : null;
+});
+
+const subscriptionSchema = z.object({
+  tier: z.string().nullish(),
+  status: z.string().nullish(),
+  expires_at: z.string().nullish(),
+});
+
+/**
+ * Online booking is part of BlendIQ Pro, and without it a stylist can't open requests in the app.
+ * Keep this the same as `isPro` in the app's subscription_service.dart. When the plan can't be
+ * read, bookings stay open: a failed lookup shouldn't turn a paying stylist's clients away.
+ */
+async function hasPro(slug: string): Promise<boolean> {
+  try {
+    const owner = await publicProfileOwner(slug);
+    if (!owner) return false;
+    const { data, error, status } = await privilegedDatabase()
+      .from("Subscriptions")
+      .select("tier,status,expires_at")
+      .eq("user_id", owner)
+      .maybeSingle();
+    if (error) {
+      console.error("[booking] Subscription lookup failed.", { code: error.code, status });
+      return true;
+    }
+    if (!data) return false;
+    const plan = subscriptionSchema.parse(data);
+    return (
+      ["pro", "tester"].includes(plan.tier?.toLowerCase() ?? "") &&
+      plan.status === "active" &&
+      (!plan.expires_at || new Date(plan.expires_at) >= new Date())
+    );
+  } catch {
+    console.error("[booking] Subscription lookup failed. Check the server configuration.");
+    return true;
+  }
 }
 
 // Memoized per server render so metadata and the page share one profile read.
@@ -66,13 +104,14 @@ export const getProfile = cache(async (slug: string) => {
   const { data, error } = await client
     .from("BookingProfiles")
     .select(
-      "id,slug,display_name,is_enabled,bio,avatar_url,phone,email,location_address,location_city,location_state,location_zip,theme,accent_color",
+      "id,slug,display_name,is_enabled,bio,avatar_url,phone,email,location_address,location_city,location_state,location_zip,theme,accent_color,min_notice_hours,max_days_ahead,utc_offset_minutes",
     )
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error("We couldn’t load this stylist. Please try again.");
   if (!data) return null;
   const profile = profileSchema.parse(data);
+  if (profile.is_enabled) profile.is_enabled = await hasPro(slug);
   // Existing profiles store a path in the BookingProfiles storage bucket.
   if (profile.avatar_url && !/^https?:\/\//i.test(profile.avatar_url)) {
     profile.avatar_url = client.storage
@@ -83,11 +122,15 @@ export const getProfile = cache(async (slug: string) => {
 });
 export async function getServices(slug: string) {
   if (isDemo) return slug === demoProfile.slug ? demoServices : [];
+  // The link alone doesn't prove whose row this is, so match its owner too.
+  const owner = await publicProfileOwner(slug);
+  if (!owner) return [];
   const { data, error } = await database()
     .from("BookingServices")
     // Some existing installations omit optional fields such as image_url.
     // Parse and strip the returned row instead of selecting absent columns.
     .select()
+    .eq("user_id", owner)
     .eq("slug", slug)
     .eq("is_active", true)
     .order("name");
@@ -142,9 +185,12 @@ export const getSocialLinks = cache(async (slug: string): Promise<SocialLink[]> 
 
 export async function getAvailability(slug: string) {
   if (isDemo) return slug === demoProfile.slug ? demoAvailability : [];
+  const owner = await publicProfileOwner(slug);
+  if (!owner) return [];
   const { data, error } = await database()
     .from("Availability")
     .select("exception_id,stylist_slug,day_of_week,start_at,end_at")
+    .eq("user_id", owner)
     .eq("stylist_slug", slug)
     .order("day_of_week");
   if (error) throw new Error("We couldn’t load the schedule. Please try again.");
@@ -158,27 +204,30 @@ export async function getBusyPeriods(slug: string, date: string) {
     ];
   // Appointments and ScheduleBlocks are private to the stylist; only times leave the server.
   const privileged = privilegedDatabase();
-  const [appointments, owner] = await Promise.all([
+  const owner = await publicProfileOwner(slug);
+  if (!owner) throw new Error("We couldn’t check availability. Please try again.");
+  const [appointments, blocks] = await Promise.all([
     privileged
       .from("Appointments")
       .select("appointment_start_time,appointment_end_time")
-      .eq("stylist_slug", slug)
+      // Appointments from before the stylist had a link have no slug, and requests from before
+      // identities have no user.
+      .or(`user_id.eq.${owner},stylist_slug.eq.${slug}`)
       .eq("appointment_date", date)
-      .neq("status", "cancelled"),
+      // Requests hold their time until they're answered. A null status is a scheduled visit.
+      .or("status.is.null,status.not.in.(cancelled,canceled,denied)"),
     // ScheduleBlocks belongs to the stylist's user, not the booking profile's id.
-    publicProfileOwner(slug),
+    privileged
+      .from("ScheduleBlocks")
+      .select("date,start_time,end_time,is_daily,is_weekly,days_of_week")
+      .eq("user_id", owner)
+      .or(`date.eq.${date},and(date.is.null,or(is_daily.eq.true,is_weekly.eq.true))`),
   ]);
-  if (appointments.error || !owner)
+  if (appointments.error || blocks.error)
     throw new Error("We couldn’t check availability. Please try again.");
-  const { data, error } = await privileged
-    .from("ScheduleBlocks")
-    .select("date,start_time,end_time,is_daily,is_weekly,days_of_week")
-    .eq("user_id", owner)
-    .or(`date.eq.${date},and(date.is.null,or(is_daily.eq.true,is_weekly.eq.true))`);
-  if (error) throw new Error("We couldn’t check availability. Please try again.");
   return [
     ...z.array(busyPeriodSchema).parse(appointments.data),
-    ...scheduleBlockPeriods(date, z.array(scheduleBlockSchema).parse(data)),
+    ...scheduleBlockPeriods(date, z.array(scheduleBlockSchema).parse(blocks.data)),
   ];
 }
 export type BookingRequester = {
@@ -220,6 +269,9 @@ export async function createBooking(
     // Database details can contain client data, so log only the failure code and status.
     console.error("[booking] Booking request failed.", { code: error.code, status });
     if (error.code === "PT409") throw new BookingRequestConflict();
+    // enforce_online_booking_limits, for a time that passed the limit after it was checked here.
+    if (error.code === "22023" && error.message.endsWith("to book online."))
+      throw new BookingTimeUnavailable();
     throw new Error("Your request couldn’t be sent. Please try again.");
   }
   // The existing database uses appointment_id; receipts expose it as id.

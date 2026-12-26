@@ -62,7 +62,17 @@ describe("live booking repository", () => {
     "loads the public profile with is_enabled set to %s",
     async (flag) => {
       const { requests } = await mockDatabase(() =>
-        Response.json([{ id: 1, slug: "jane-doe", display_name: "Jane Doe", is_enabled: flag }]),
+        Response.json([
+          {
+            id: 1,
+            slug: "jane-doe",
+            display_name: "Jane Doe",
+            is_enabled: flag,
+            user_id: "stylist-user",
+            tier: "pro",
+            status: "active",
+          },
+        ]),
       );
       const { getProfile } = await import("@/lib/server/repository");
       await expect(getProfile("jane-doe")).resolves.toMatchObject({
@@ -149,6 +159,28 @@ describe("live booking repository", () => {
     const { BookingRequestConflict } = await import("@/lib/booking");
     await expect(createBooking(payload, requester, requestKey)).rejects.toBeInstanceOf(
       BookingRequestConflict,
+    );
+  });
+
+  it("reports a time that just passed the stylist's limits as unavailable", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { BookingTimeUnavailable } = await import("@/lib/booking");
+    const { createBooking } = await import("@/lib/server/repository");
+    const refuse = (message: string) =>
+      mockDatabase(() => Response.json({ code: "22023", message }, { status: 400 }));
+    for (const message of [
+      "This time is too soon to book online.",
+      "This date is too far ahead to book online.",
+    ]) {
+      await refuse(message);
+      await expect(createBooking(payload, requester, requestKey)).rejects.toBeInstanceOf(
+        BookingTimeUnavailable,
+      );
+    }
+    // The function also uses this code for details it can't accept.
+    await refuse("The email address is not valid.");
+    await expect(createBooking(payload, requester, requestKey)).rejects.not.toBeInstanceOf(
+      BookingTimeUnavailable,
     );
   });
 
@@ -249,9 +281,13 @@ describe("busy periods repository", () => {
       `(date.eq.${date},and(date.is.null,or(is_daily.eq.true,is_weekly.eq.true)))`,
     );
     const appointmentQuery = requests.find((url) => url.pathname.endsWith("/Appointments"))!;
-    expect(appointmentQuery.searchParams.get("stylist_slug")).toBe("eq.jane-doe");
     expect(appointmentQuery.searchParams.get("appointment_date")).toBe(`eq.${date}`);
-    expect(appointmentQuery.searchParams.get("status")).toBe("neq.cancelled");
+    expect(appointmentQuery.searchParams.getAll("or")).toEqual([
+      // Includes visits booked before the stylist had a link.
+      "(user_id.eq.stylist-user,stylist_slug.eq.jane-doe)",
+      // A denied request frees its time, as it does in the app.
+      "(status.is.null,status.not.in.(cancelled,canceled,denied))",
+    ]);
   });
 
   it("preserves appointment conflicts when the stylist has no blocks", async () => {
@@ -331,5 +367,77 @@ describe("busy periods repository", () => {
       { appointment_start_time: "12:00:00", appointment_end_time: "13:00:00" },
     ]);
     expect(createClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("a stylist's public booking page", () => {
+  const row = { id: 1, slug: "jane-doe", display_name: "Jane Doe", is_enabled: true };
+
+  async function mockTables(tables: Record<string, unknown>, failing: string[] = []) {
+    const requests: { table: string; url: URL; key: string | null }[] = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const table = url.pathname.split("/").at(-1)!;
+      requests.push({ table, url, key: new Headers(init?.headers).get("apikey") });
+      if (failing.includes(table))
+        return Response.json({ code: "42501", message: "private details" }, { status: 403 });
+      if (table === "BookingProfiles")
+        return Response.json({ ...row, user_id: "stylist-user", ...(tables[table] as object) });
+      return Response.json(tables[table] ?? null);
+    });
+    const actual =
+      await vi.importActual<typeof import("@supabase/supabase-js")>("@supabase/supabase-js");
+    createClient.mockImplementation((url, key, options) =>
+      actual.createClient(url, key, { ...options, global: { fetch } }),
+    );
+    return requests;
+  }
+
+  it.each([
+    [{ tier: "pro", status: "active", expires_at: null }, true],
+    [{ tier: "Tester", status: "active", expires_at: "2099-01-01T00:00:00+00:00" }, true],
+    [{ tier: "pro", status: "active", expires_at: "2020-01-01T00:00:00+00:00" }, false],
+    [{ tier: "pro", status: "canceled", expires_at: null }, false],
+    [{ tier: "pro", status: "past_due", expires_at: null }, false],
+    [{ tier: "free", status: "active", expires_at: null }, false],
+    [null, false],
+  ])("takes requests only while the app would open them: %j", async (plan, open) => {
+    const requests = await mockTables({ Subscriptions: plan });
+    const { getProfile } = await import("@/lib/server/repository");
+    await expect(getProfile("jane-doe")).resolves.toMatchObject({ is_enabled: open });
+    const lookup = requests.find(({ table }) => table === "Subscriptions")!;
+    expect(lookup.key).toBe("test-server-secret");
+    expect(lookup.url.searchParams.get("user_id")).toBe("eq.stylist-user");
+  });
+
+  it("keeps taking requests when the plan can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await mockTables({}, ["Subscriptions"]);
+    const { getProfile } = await import("@/lib/server/repository");
+    await expect(getProfile("jane-doe")).resolves.toMatchObject({ is_enabled: true });
+  });
+
+  it("doesn't look up the plan of a stylist who turned booking off", async () => {
+    const requests = await mockTables({ BookingProfiles: { is_enabled: false } });
+    const { getProfile } = await import("@/lib/server/repository");
+    await expect(getProfile("jane-doe")).resolves.toMatchObject({ is_enabled: false });
+    expect(requests.map(({ table }) => table)).toEqual(["BookingProfiles"]);
+  });
+
+  it("never puts the owner or plan in the profile sent to the browser", async () => {
+    await mockTables({ Subscriptions: { tier: "pro", status: "active", expires_at: null } });
+    const { getProfile } = await import("@/lib/server/repository");
+    expect(JSON.stringify(await getProfile("jane-doe"))).not.toMatch(/stylist-user|"pro"/);
+  });
+
+  it("shows only services and hours that belong to the link's owner", async () => {
+    const requests = await mockTables({ BookingServices: [], Availability: [] });
+    const { getAvailability, getServices } = await import("@/lib/server/repository");
+    await getServices("jane-doe");
+    await getAvailability("jane-doe");
+    for (const table of ["BookingServices", "Availability"]) {
+      const { url } = requests.find((request) => request.table === table)!;
+      expect(url.searchParams.get("user_id")).toBe("eq.stylist-user");
+    }
   });
 });

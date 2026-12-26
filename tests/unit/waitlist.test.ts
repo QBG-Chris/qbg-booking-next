@@ -89,6 +89,8 @@ describe("joining the waitlist", () => {
       if (url.pathname.endsWith("/BookingProfiles"))
         return Response.json({ ...demoProfile, user_id: "stylist-user" });
       if (url.pathname.endsWith("/BookingServices")) return Response.json(demoServices);
+      if (url.pathname.endsWith("/Subscriptions"))
+        return Response.json({ tier: "pro", status: "active", expires_at: null });
       if (method === "HEAD")
         return new Response(null, { headers: { "Content-Range": `*/${waiting}` } });
       return insertCode

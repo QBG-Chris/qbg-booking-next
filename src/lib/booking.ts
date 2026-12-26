@@ -6,6 +6,7 @@ import {
   type BookingPayload,
   type BusyPeriod,
   type ClientDetails,
+  type Profile,
   type ScheduleBlock,
   type Service,
 } from "./models";
@@ -36,6 +37,14 @@ export function internationalPhone(value: string): string {
 export class BookingRequestConflict extends Error {
   constructor() {
     super("Your booking details changed. Please review them and send your request again.");
+  }
+}
+export const timeUnavailableMessage =
+  "That time is no longer available. Please choose another time.";
+/** The database refused the time, such as one that just became too soon to book online. */
+export class BookingTimeUnavailable extends Error {
+  constructor() {
+    super(timeUnavailableMessage);
   }
 }
 export function formatPhone(value: string): string {
@@ -172,7 +181,57 @@ export function scheduleBlockPeriods(date: string, blocks: ScheduleBlock[]): Bus
     }));
 }
 
-/** Calendar dates stay local; appointments and schedule blocks reserve their entire duration. */
+export type BookingLimits = Pick<
+  Profile,
+  "min_notice_hours" | "max_days_ahead" | "utc_offset_minutes"
+>;
+
+type BookingWindow = { earliest: string | null; lastDate: string | null };
+
+/**
+ * The first moment and last day a stylist takes online requests for, on their own clock. Null
+ * means no limit. The database refuses anything else (enforce_online_booking_limits), so keep
+ * this the same as that trigger, including what it does without the stylist's UTC offset.
+ */
+export function bookingWindow(
+  { min_notice_hours: notice, max_days_ahead: days, utc_offset_minutes: offset }: BookingLimits,
+  now = new Date(),
+): BookingWindow {
+  // The stylist's wall clock, written as if it were UTC so it compares with dates and times.
+  const clock = (hours: number) =>
+    new Date(now.getTime() + (offset ?? 0) * 60_000 + hours * 3_600_000).toISOString();
+  return {
+    earliest: notice != null && offset != null ? clock(notice).slice(0, 19) : null,
+    lastDate: days != null ? clock((days + (offset == null ? 1 : 0)) * 24).slice(0, 10) : null,
+  };
+}
+
+/** Whether any time on this day could be inside the stylist's booking window. */
+export function isBookableDate(date: string, { earliest, lastDate }: BookingWindow): boolean {
+  return (!earliest || date >= earliest.slice(0, 10)) && (!lastDate || date <= lastDate);
+}
+
+function plural(count: number, unit: string): string {
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+/** The limits in a sentence, or null when there are none to mention. */
+export function describeBookingLimits(limits: BookingLimits): string | null {
+  // Without an offset, notice can't be measured and isn't enforced.
+  const hours = limits.utc_offset_minutes == null ? 0 : (limits.min_notice_hours ?? 0);
+  const days = limits.max_days_ahead;
+  const rules = [
+    hours &&
+      `at least ${hours >= 48 && hours % 24 === 0 ? plural(hours / 24, "day") : plural(hours, "hour")}`,
+    days && `up to ${plural(days, "day")}`,
+  ].filter(Boolean);
+  return rules.length ? `Your stylist takes online requests ${rules.join(" and ")} ahead.` : null;
+}
+
+/**
+ * Calendar dates stay local; appointments and schedule blocks reserve their entire duration.
+ * Times outside the stylist's booking window are left out.
+ */
 export function availableSlots(
   date: string,
   service: Service,
@@ -182,8 +241,9 @@ export function availableSlots(
     date: localDate(new Date()),
     time: timeFromMinutes(new Date().getHours() * 60 + new Date().getMinutes()),
   },
+  limits: BookingWindow = { earliest: null, lastDate: null },
 ): string[] {
-  if (!isCalendarDate(date) || date < now.date) return [];
+  if (!isCalendarDate(date) || date < now.date || !isBookableDate(date, limits)) return [];
   const weekday = (parseLocalDate(date).getDay() + 6) % 7;
   const reserved = busy.map((item) => {
     const start = minutes(item.appointment_start_time);
@@ -200,6 +260,7 @@ export function availableSlots(
       start += 30
     ) {
       if (date === now.date && start <= minutes(now.time)) continue;
+      if (limits.earliest && `${date}T${timeFromMinutes(start)}:00` < limits.earliest) continue;
       if (
         reserved.some((item) => start < item.end && start + service.duration_minutes > item.start)
       )
