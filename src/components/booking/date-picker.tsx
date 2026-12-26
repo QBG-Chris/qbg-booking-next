@@ -6,7 +6,16 @@ import { Calendar } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { displayDate, displayTime, localDate, parseLocalDate } from "@/lib/booking";
+import {
+  bookingWindow,
+  describeBookingLimits,
+  displayDate,
+  displayTime,
+  isBookableDate,
+  localDate,
+  parseLocalDate,
+  type BookingLimits,
+} from "@/lib/booking";
 import type { Availability } from "@/lib/models";
 
 export function DatePicker({
@@ -16,6 +25,7 @@ export function DatePicker({
   loading,
   error,
   schedule,
+  limits,
   onDate,
   onTime,
   onRetry,
@@ -27,6 +37,7 @@ export function DatePicker({
   loading: boolean;
   error: string;
   schedule: Availability[];
+  limits: BookingLimits;
   onDate: (value: string) => void;
   onTime: (value: string) => void;
   onRetry: () => void;
@@ -35,6 +46,8 @@ export function DatePicker({
 }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const bookable = bookingWindow(limits);
+  const limitsNote = describeBookingLimits(limits);
   return (
     <div className="space-y-7">
       <Card className="rounded-xl py-0">
@@ -48,12 +61,14 @@ export function DatePicker({
             }}
             disabled={(day) =>
               day < today ||
+              !isBookableDate(localDate(day), bookable) ||
               !schedule.some(
                 (item) =>
                   item.day_of_week === (day.getDay() + 6) % 7 && item.start_at !== item.end_at,
               )
             }
             startMonth={today}
+            endMonth={bookable.lastDate ? parseLocalDate(bookable.lastDate) : undefined}
             className="[--cell-size:2.2rem] sm:[--cell-size:2.65rem]"
           />
         </CardContent>
@@ -64,7 +79,7 @@ export function DatePicker({
           {date ? displayDate(date) : "Choose a date to see your stylist’s availability."}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Times are shown in your stylist’s local time.
+          Times are shown in your stylist’s local time.{limitsNote && ` ${limitsNote}`}
         </p>
         <div className="mt-4" aria-live="polite">
           {loading ? (

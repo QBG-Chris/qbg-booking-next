@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 const schema = readFileSync(new URL("../fixtures/identity-schema.sql", import.meta.url), "utf8");
 const migration = readFileSync(
   new URL(
-    "../../supabase/migrations/20261118120000_online_booking_identities.sql",
+    "../../supabase/migrations/20261118120100_online_booking_identities.sql",
     import.meta.url,
   ),
   "utf8",

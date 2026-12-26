@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   availableSlots,
   BookingRequestConflict,
+  BookingTimeUnavailable,
   bookingPayload,
   bookingRequestSchema,
   bookingUnavailableMessage,
+  bookingWindow,
+  timeUnavailableMessage,
   wallClock,
 } from "@/lib/booking";
 import { checkRequestImageStorage, createImageUploadToken } from "@/lib/server/request-images";
@@ -46,14 +49,16 @@ export async function POST(request: NextRequest) {
         { status: 404 },
       );
     if (
-      !availableSlots(input.date, service, schedule, busy, wallClock(input.timeZone)).includes(
-        input.time,
-      )
+      !availableSlots(
+        input.date,
+        service,
+        schedule,
+        busy,
+        wallClock(input.timeZone),
+        bookingWindow(profile),
+      ).includes(input.time)
     ) {
-      return NextResponse.json(
-        { error: "That time is no longer available. Please choose another time." },
-        { status: 409 },
-      );
+      return NextResponse.json({ error: timeUnavailableMessage }, { status: 409 });
     }
     if (input.imageUploads.length) {
       try {
@@ -88,7 +93,7 @@ export async function POST(request: NextRequest) {
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    if (error instanceof BookingRequestConflict)
+    if (error instanceof BookingRequestConflict || error instanceof BookingTimeUnavailable)
       return NextResponse.json({ error: error.message }, { status: 409 });
     return NextResponse.json(
       { error: "Your request couldn’t be sent. Please try again." },

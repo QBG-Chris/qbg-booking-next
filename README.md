@@ -53,7 +53,7 @@ Selfies offer **Choose file** and **Take photo**. The camera option requests the
 
 Before enabling live uploads:
 
-1. Run `supabase/migrations/202610190001_request_images.sql` in your Supabase SQL editor (or apply it through your migration workflow). It creates/configures the **private** `RequestImages` bucket and its MIME/size restrictions. If the bucket already exists, it makes it private; review any existing consumers that rely on public URLs first.
+1. The Blend IQ project already has the **private** `RequestImages` bucket. On another Supabase project, create it under **Storage** with public access off, a 4 MB file limit, and the types `image/jpeg`, `image/png`, and `image/webp`.
 2. Set `SUPABASE_SECRET_KEY` in `.env.local` and the deployed server environment. A legacy `SUPABASE_SERVICE_ROLE_KEY` is also supported. Never prefix this key with `NEXT_PUBLIC_`. The privileged key is used only in server-only modules, for photo uploads, busy times, private settings (schedule blocks and social links), and booking requests. Public reads (profiles, services, and availability) continue using the public key, which has no access to `Appointments`.
 3. Keep `RequestImages` free of public/anonymous read or write policies, including broad existing policies on `storage.objects`. A private bucket still permits access through matching RLS policies. For stylist access, use an authenticated policy scoped to appointment ownership, or authorize the stylist on a server and generate a short-lived signed download URL. This booking app does not expose a public photo-reading endpoint.
 
@@ -65,7 +65,7 @@ npm run check:uploads
 
 This read-only check loads the same `.env*` files as Next.js and checks the server key, bucket visibility, file size limit, and supported formats. It never prints keys, uploads photos, or creates appointments. That error appears before an appointment is inserted; the Next.js terminal also records the storage check that failed.
 
-If the key is missing, open your project's **Settings → API Keys** in Supabase and copy a secret key into `.env.local` as `SUPABASE_SECRET_KEY=sb_secret_...`. The existing anonymous/public key cannot replace it. Restart Next.js after changing the environment. For a deployment, set the same server-only variable in the hosting environment and redeploy. If the bucket is missing or has incompatible settings, apply the SQL migration above to the same Supabase project, then run the check again. A passing check confirms configuration access; an actual photo upload still needs to be verified.
+If the key is missing, open your project's **Settings → API Keys** in Supabase and copy a secret key into `.env.local` as `SUPABASE_SECRET_KEY=sb_secret_...`. The existing anonymous/public key cannot replace it. Restart Next.js after changing the environment. For a deployment, set the same server-only variable in the hosting environment and redeploy. If the bucket is missing or has incompatible settings, correct it as described above, then run the check again. A passing check confirms configuration access; an actual photo upload still needs to be verified.
 
 Objects are organized as `RequestImages/<appointment-id>/inspo/<upload-id>.jpg` and `RequestImages/<appointment-id>/selfie/<upload-id>.jpg` (or `.png`/`.webp`). Supabase creates these virtual folders from the paths. The appointment ID links the photos to the existing appointment without extra appointment columns; list the appointment's `inspo` and `selfie` prefixes to find them. The receipt stores bucket-relative paths, never public URLs or expiring download URLs. Object metadata also records `appointment_id` and `kind`. Original filenames are not included in storage paths.
 
@@ -75,11 +75,17 @@ Demo mode exercises the same selection, validation, authorization, retry, and co
 
 ## Data compatibility
 
-The repository uses the existing `BookingProfiles`, `BookingServices`, `Availability`, `Appointments`, `ScheduleBlocks`, `SocialLinks`, and `SocialPlatforms` tables. IDs returned as numbers are normalized to strings. Availability uses the existing Monday=0 through Sunday=6 convention. Cancelled appointments do not block slots.
+The repository uses the existing `BookingProfiles`, `BookingServices`, `Availability`, `Appointments`, `ScheduleBlocks`, `SocialLinks`, and `SocialPlatforms` tables. IDs returned as numbers are normalized to strings. Availability uses the existing Monday=0 through Sunday=6 convention. Cancelled appointments and denied requests don't block slots; a request holds its time until it's answered. Appointments are matched by the stylist's `user_id` as well as the link, so visits booked before the stylist had a link still count.
+
+A page shows only what belongs to the link's owner: services, hours, and social links must match `BookingProfiles.user_id`, not just the slug. The app creates a profile with its link before the stylist fills in anything else, so a missing `display_name` falls back to the link's words (`jane-doe` becomes Jane Doe).
+
+Online booking is part of BlendIQ Pro. When the stylist's `Subscriptions` row isn't an active Pro plan, the page stays up but says they aren't taking requests, as it does when they turn booking off. `hasPro` in `repository.ts` follows the same rule as `isPro` in the app's `subscription_service.dart`. If the plan can't be read, booking stays open.
+
+Stylists can limit how soon and how far ahead clients book (`min_notice_hours`, `max_days_ahead`, and the `utc_offset_minutes` they are measured with). The site hides those days and times and says why. The database refuses them too, in the `enforce_online_booking_limits` trigger from the app's `20261215204014_online_booking_limits.sql`, so keep `bookingWindow` in `booking.ts` the same as that trigger.
 
 When `BookingProfiles` has a location, the stylist page and confirmation show a Google Maps embed (no API key required) and a **Get directions** button. iPhone and iPad open Apple Maps directions, Android hands the Google Maps link to the Maps app, and desktop browsers open Google Maps directions in a new tab.
 
-When a chosen day has no times left, the visitor can join the stylist's waitlist. `POST /api/waitlist` saves a row in the private `Waitlist` table with the server-only key, using `BookingProfiles.user_id` as its owner and `source = 'online'`. It needs the Blend IQ migration `20261210140100_waitlist.sql`; without it, joining fails and nothing is saved. Retrying with the same `request_key`, or joining again with the same phone for the same day, adds nothing. No client record or text is created: the stylist sees the entry in the app and decides whom to contact or book.
+When a chosen day has no times left, the visitor can join the stylist's waitlist. `POST /api/waitlist` saves a row in the private `Waitlist` table with the server-only key, using `BookingProfiles.user_id` as its owner and `source = 'online'`. It needs the Blend IQ migration `20261211130450_waitlist.sql`; without it, joining fails and nothing is saved. Retrying with the same `request_key`, or joining again with the same phone for the same day, adds nothing. No client record or text is created: the stylist sees the entry in the app and decides whom to contact or book.
 
 Social profiles appear on the stylist page and in the booking overview. Links are scoped by `SocialLinks.stylist_slug`, with platform names joined from `SocialPlatforms` through `platform_id`. The destination is the stylist's configured `SocialLinks.link`, not the platform's generic URL. Store complete HTTP(S) profile URLs; incomplete entries and other URL schemes are omitted. Links open in a new tab to preserve the booking. Empty or inaccessible social profiles do not prevent booking. Both tables must allow the app's anonymous connection to read the intended public records. Demo mode includes sample Instagram and Facebook links.
 
@@ -89,7 +95,7 @@ The `Appointments` primary key is `appointment_id`. The repository returns it as
 
 ### Booking requests and identities
 
-Each request is saved with a Blend IQ identity, so the main app can approve or deny it and send the matching text. Apply `supabase/migrations/20261118120000_online_booking_identities.sql` to the Blend IQ database first, after the app's `20261117120000_client_identities.sql`. The file belongs with the app's migrations (`blend_iq/supabase/migrations/`); copy it there and use that project's migration workflow. It adds the `request_online_booking` function and a private `booking_private` schema, and changes no existing table.
+Each request is saved with a Blend IQ identity, so the main app can approve or deny it and send the matching text. The Blend IQ database already has `supabase/migrations/20261118120100_online_booking_identities.sql`. On another database, apply it after the app's `20261117120000_client_identities.sql`. The app's project keeps the same file under the same name in `blend_iq/supabase/migrations/`; change both together. It adds the `request_online_booking` function and a private `booking_private` schema, and changes no existing table.
 
 `POST /api/bookings` calls `request_online_booking` with the server-only key. Anonymous visitors cannot write identities (their row-level security allows only the signed-in stylist), and the function can be executed only by the service role. In one transaction it:
 
@@ -104,7 +110,7 @@ The site never sends texts or writes `ReminderJobs`. The stylist's existing push
 
 Database tests run the real migration in [PGlite](https://pglite.dev) against `tests/fixtures/identity-schema.sql`, a copy of the deployed identity tables and policies. Keep it in step with the app's schema.
 
-Availability now excludes any overlap with an existing appointment and requires the entire service to fit within a working window. Times retain the original browser-local interpretation; the request includes the browser's IANA time zone so same-day server validation uses the same clock. The source schema has no stylist time-zone field. Supporting clients and stylists in different time zones would require that schema/product decision.
+Availability now excludes any overlap with an existing appointment and requires the entire service to fit within a working window. Times retain the original browser-local interpretation; the request includes the browser's IANA time zone so same-day server validation uses the same clock. The schema has no stylist time zone, only the UTC offset that booking limits use. Supporting clients and stylists in different time zones would require that schema/product decision.
 
 The server rechecks availability before saving. Two different requesters submitting the same time at the same moment can still both be saved as requests; the stylist approves one. Preventing that would need an overlap check in `request_online_booking` or a database constraint.
 

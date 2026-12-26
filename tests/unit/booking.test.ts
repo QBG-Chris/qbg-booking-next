@@ -3,6 +3,8 @@ import {
   availableSlots,
   bookingPayload,
   bookingRequestSchema,
+  bookingWindow,
+  describeBookingLimits,
   detailsSchema,
   internationalPhone,
   isCalendarDate,
@@ -13,7 +15,7 @@ import {
   wallClock,
 } from "@/lib/booking";
 import { demoAvailability, demoServices } from "@/lib/demo";
-import { serviceSchema, type ScheduleBlock } from "@/lib/models";
+import { profileSchema, serviceSchema, type ScheduleBlock } from "@/lib/models";
 
 const now = { date: "2026-10-19", time: "08:00" };
 const input = {
@@ -214,5 +216,67 @@ describe("booking validation and payload", () => {
       is_online_booking: true,
     });
     expect(bookingPayload({ ...input, notes: " " }, demoServices[0]).notes).toBeNull();
+  });
+});
+
+describe("booking limits", () => {
+  // 10:30:20 on Monday the 19th in Chicago, five hours behind UTC.
+  const instant = new Date("2026-10-19T15:30:20Z");
+  const chicago = -300;
+  const slots = (date: string, limits: Parameters<typeof bookingWindow>[0]) =>
+    availableSlots(
+      date,
+      demoServices[0],
+      demoAvailability,
+      [],
+      { date: "2026-10-19", time: "10:30" },
+      bookingWindow(limits, instant),
+    );
+
+  it("changes nothing without limits", () => {
+    expect(bookingWindow({}, instant)).toEqual({ earliest: null, lastDate: null });
+    expect(slots("2027-10-19", {})).not.toEqual([]);
+  });
+  it("starts offering times once the notice has passed on the stylist's clock", () => {
+    const limits = { min_notice_hours: 24, utc_offset_minutes: chicago };
+    expect(slots("2026-10-19", limits)).toEqual([]);
+    // 10:30 is 20 seconds too soon.
+    expect(slots("2026-10-20", limits)[0]).toBe("11:00");
+    expect(slots("2026-10-21", limits)[0]).toBe("09:00");
+  });
+  it("stops after the last day, counted from the stylist's today", () => {
+    const limits = { max_days_ahead: 7, utc_offset_minutes: chicago };
+    expect(slots("2026-10-26", limits)).not.toEqual([]);
+    expect(slots("2026-10-27", limits)).toEqual([]);
+    // Already the 20th in UTC, but still the 19th for the stylist.
+    const evening = new Date("2026-10-20T03:00:00Z");
+    expect(bookingWindow(limits, evening).lastDate).toBe("2026-10-26");
+  });
+  it("matches the database when the stylist's offset isn't known", () => {
+    expect(bookingWindow({ min_notice_hours: 24, max_days_ahead: 7 }, instant)).toEqual({
+      earliest: null,
+      lastDate: "2026-10-27",
+    });
+  });
+  it("tells visitors about the limits", () => {
+    expect(describeBookingLimits({})).toBeNull();
+    expect(describeBookingLimits({ min_notice_hours: 0, utc_offset_minutes: 0 })).toBeNull();
+    expect(describeBookingLimits({ min_notice_hours: 24 })).toBeNull();
+    expect(
+      describeBookingLimits({ min_notice_hours: 1, max_days_ahead: 30, utc_offset_minutes: 0 }),
+    ).toBe("Your stylist takes online requests at least 1 hour and up to 30 days ahead.");
+    expect(describeBookingLimits({ min_notice_hours: 72, utc_offset_minutes: 0 })).toBe(
+      "Your stylist takes online requests at least 3 days ahead.",
+    );
+  });
+});
+
+describe("a stylist's name", () => {
+  it.each([
+    [null, "jane-doe", "Jane Doe"],
+    ["  ", "studio-54-hair", "Studio 54 Hair"],
+    [" Jane’s Chair ", "jane-doe", "Jane’s Chair"],
+  ])("shows %j at /%s as %s", (display_name, slug, shown) => {
+    expect(profileSchema.parse({ id: 1, slug, display_name }).display_name).toBe(shown);
   });
 });

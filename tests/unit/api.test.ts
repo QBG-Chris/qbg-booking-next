@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { demoAvailability, demoProfile, demoServices } from "@/lib/demo";
-import { BookingRequestConflict } from "@/lib/booking";
+import { BookingRequestConflict, BookingTimeUnavailable } from "@/lib/booking";
 
 vi.mock("@/lib/server/repository", () => ({
   getProfile: vi.fn(),
@@ -135,6 +135,18 @@ describe("booking endpoint", () => {
     expect((await POST(request(input))).status).toBe(409);
     expect(repository.getBusyPeriods).toHaveBeenCalledWith(input.slug, input.date);
     expect(repository.createBooking).not.toHaveBeenCalled();
+  });
+  it("rejects times outside the stylist's booking limits before writing", async () => {
+    // The requested date is decades away.
+    vi.mocked(repository.getProfile).mockResolvedValue({ ...demoProfile, max_days_ahead: 30 });
+    expect((await POST(request(input))).status).toBe(409);
+    expect(repository.createBooking).not.toHaveBeenCalled();
+  });
+  it("asks for another time when the database's limits refuse this one", async () => {
+    vi.mocked(repository.createBooking).mockRejectedValue(new BookingTimeUnavailable());
+    const response = await POST(request({ ...input, requestKey }));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/choose another time/);
   });
   it("fails closed when availability cannot be checked", async () => {
     vi.mocked(repository.getBusyPeriods).mockRejectedValue(new Error("Internal database message"));

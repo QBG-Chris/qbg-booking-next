@@ -7,10 +7,19 @@ export const slugSchema = z
   .max(100)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Enter a booking name such as jane-doe.");
 
-export const profileSchema = z.object({
+/** Links like jane-doe usually spell a name, so they stand in until the stylist saves one. */
+function nameFromSlug(slug: string): string {
+  return slug.replace(
+    /(^|-)([a-z0-9])/g,
+    (_, dash, letter) => (dash && " ") + letter.toUpperCase(),
+  );
+}
+
+const profileRowSchema = z.object({
   id: z.coerce.string(),
   slug: slugSchema,
-  display_name: z.string(),
+  // The app creates a profile with its link, before the stylist fills in anything else.
+  display_name: z.string().trim().nullish(),
   is_enabled: z
     .boolean()
     .nullish()
@@ -30,7 +39,15 @@ export const profileSchema = z.object({
     .regex(/^#(?:[\da-f]{3}|[\da-f]{6})$/i)
     .nullish()
     .catch(null),
+  // How soon and how far ahead clients can book online; null means no limit.
+  min_notice_hours: z.number().int().nonnegative().nullish(),
+  max_days_ahead: z.number().int().positive().nullish(),
+  utc_offset_minutes: z.number().int().nullish(),
 });
+export const profileSchema = profileRowSchema.transform((row) => ({
+  ...row,
+  display_name: row.display_name || nameFromSlug(row.slug),
+}));
 export const serviceSchema = z.object({
   id: z.coerce.string(),
   slug: z.coerce.string(),

@@ -11,7 +11,7 @@ import { DetailsForm, type DetailErrors } from "./details-form";
 import { AppointmentOverview } from "./appointment-overview";
 import { Review } from "./review";
 import { WaitlistForm } from "./waitlist-form";
-import { availableSlots, detailsSchema, duration, money } from "@/lib/booking";
+import { availableSlots, bookingWindow, detailsSchema, duration, money } from "@/lib/booking";
 import {
   busyPeriodSchema,
   type Availability,
@@ -102,7 +102,14 @@ export function BookingFlow({
         if (!response.ok) throw new Error(data.error || "Please try again.");
         const busy = z.array(busyPeriodSchema).parse(data.busy);
         if (controller.signal.aborted) return;
-        const nextSlots = availableSlots(date, service, schedule, busy);
+        const nextSlots = availableSlots(
+          date,
+          service,
+          schedule,
+          busy,
+          undefined,
+          bookingWindow(profile),
+        );
         setSlots(nextSlots);
         setTime((current) => (nextSlots.includes(current) ? current : ""));
         setAvailabilityError("");
@@ -117,7 +124,7 @@ export function BookingFlow({
     };
     void load();
     return () => controller.abort();
-  }, [date, service, schedule, profile.slug, retry]);
+  }, [date, service, schedule, profile, retry]);
 
   function goTo(next: number) {
     if (submittingRef.current || pendingPhotos) return;
@@ -319,6 +326,7 @@ export function BookingFlow({
               loading={loading}
               error={availabilityError}
               schedule={schedule}
+              limits={profile}
               onDate={(value) => {
                 setDate(value);
                 setTime("");
