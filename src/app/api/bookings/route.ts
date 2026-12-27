@@ -7,8 +7,8 @@ import {
   bookingRequestSchema,
   bookingUnavailableMessage,
   bookingWindow,
+  salonNow,
   timeUnavailableMessage,
-  wallClock,
 } from "@/lib/booking";
 import { checkRequestImageStorage, createImageUploadToken } from "@/lib/server/request-images";
 import {
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
         service,
         schedule,
         busy,
-        wallClock(input.timeZone),
+        salonNow(profile, input.timeZone),
         bookingWindow(profile),
       ).includes(input.time)
     ) {

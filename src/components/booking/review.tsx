@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { PrivacyLink } from "@/components/privacy-link";
 import { StylistIdentity } from "@/components/stylist-identity";
 import { Detail } from "./appointment-overview";
 import { address, displayDate, displayTime, duration, money } from "@/lib/booking";
@@ -114,7 +115,7 @@ export function Review({
             By checking this box, you agree to receive text messages about this appointment from{" "}
             {profile.display_name} through BlendIQ at the phone number you provided. Message
             frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for
-            help. Check the box to continue.
+            help. Check the box to continue. <PrivacyLink />
           </p>
         </div>
       </div>
@@ -122,7 +123,7 @@ export function Review({
         <Info />
         <AlertTitle>Your stylist will review your request</AlertTitle>
         <AlertDescription>
-          You’ll receive an update once your appointment is confirmed.
+          You’ll get a text when they confirm it, move it to another time, or can’t take it.
         </AlertDescription>
       </Alert>
       {error && (

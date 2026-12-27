@@ -349,7 +349,10 @@ test("full request retains details, requires consent, retries, and survives conf
   await expect(page.getByText("Booking requested", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText("Booking requested", { exact: true })).toBeVisible();
-  await expect(page.getByText("alex@example.com", { exact: true })).toBeVisible();
+  // Updates only go out by text.
+  await expect(page.getByText("Updates by text to")).toBeVisible();
+  await expect(page.getByText("+1 (555) 123-4567", { exact: true })).toBeVisible();
+  await expect(page.getByText("alex@example.com")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

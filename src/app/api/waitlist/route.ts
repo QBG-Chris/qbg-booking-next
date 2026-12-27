@@ -14,14 +14,14 @@ export async function POST(request: NextRequest) {
   if (!parsed.success)
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const input = parsed.data;
-  if (!isWaitlistDate(input.date, input.timeZone))
-    return NextResponse.json({ error: "Choose an upcoming date." }, { status: 400 });
   try {
     const profile = await getProfile(input.slug);
     if (!profile)
       return NextResponse.json({ error: "This stylist is no longer available." }, { status: 404 });
     if (!profile.is_enabled)
       return NextResponse.json({ error: bookingUnavailableMessage }, { status: 409 });
+    if (!isWaitlistDate(input.date, profile.time_zone ?? input.timeZone))
+      return NextResponse.json({ error: "Choose an upcoming date." }, { status: 400 });
     const service = (await getServices(input.slug)).find((item) => item.id === input.serviceId);
     if (!service)
       return NextResponse.json(

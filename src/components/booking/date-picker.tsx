@@ -14,6 +14,7 @@ import {
   isBookableDate,
   localDate,
   parseLocalDate,
+  salonNow,
   type BookingLimits,
 } from "@/lib/booking";
 import type { Availability } from "@/lib/models";
@@ -44,8 +45,7 @@ export function DatePicker({
   /** Shown when the chosen day is full. */
   waitlist: ReactNode;
 }) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = parseLocalDate(salonNow(limits).date);
   const bookable = bookingWindow(limits);
   const limitsNote = describeBookingLimits(limits);
   return (
