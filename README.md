@@ -81,7 +81,7 @@ A page shows only what belongs to the link's owner: services, hours, and social 
 
 Online booking is part of BlendIQ Pro. When the stylist's `Subscriptions` row isn't an active Pro plan, the page stays up but says they aren't taking requests, as it does when they turn booking off. `hasPro` in `repository.ts` follows the same rule as `isPro` in the app's `subscription_service.dart`. If the plan can't be read, booking stays open.
 
-Stylists can limit how soon and how far ahead clients book (`min_notice_hours`, `max_days_ahead`, and the `utc_offset_minutes` they are measured with). The site hides those days and times and says why. The database refuses them too, in the `enforce_online_booking_limits` trigger from the app's `20261215204014_online_booking_limits.sql`, so keep `bookingWindow` in `booking.ts` the same as that trigger.
+Stylists can limit how soon and how far ahead clients book (`min_notice_hours` and `max_days_ahead`). The site hides those days and times and says why. The database refuses them too, in the `enforce_online_booking_limits` trigger from the app's `20261227200000_salon_time_zone.sql`, so keep `bookingWindow` in `booking.ts` the same as that trigger.
 
 When `BookingProfiles` has a location, the stylist page and confirmation show a Google Maps embed (no API key required) and a **Get directions** button. iPhone and iPad open Apple Maps directions, Android hands the Google Maps link to the Maps app, and desktop browsers open Google Maps directions in a new tab.
 
@@ -110,7 +110,7 @@ The site never sends texts or writes `ReminderJobs`. The stylist's existing push
 
 Database tests run the real migration in [PGlite](https://pglite.dev) against `tests/fixtures/identity-schema.sql`, a copy of the deployed identity tables and policies. Keep it in step with the app's schema.
 
-Availability now excludes any overlap with an existing appointment and requires the entire service to fit within a working window. Times retain the original browser-local interpretation; the request includes the browser's IANA time zone so same-day server validation uses the same clock. The schema has no stylist time zone, only the UTC offset that booking limits use. Supporting clients and stylists in different time zones would require that schema/product decision.
+Availability now excludes any overlap with an existing appointment and requires the entire service to fit within a working window. Dates and times are the salon's. Its time zone is `UserSettings.time_zone`, which the app saves and `getProfile` reads with the server key. Today, same-day times, booking limits and the waitlist are all on that clock (`salonNow` and `bookingWindow` in `booking.ts`). Until the app has saved one, the browser's time zone stands in, and limits use the older `BookingProfiles.utc_offset_minutes`.
 
 The server rechecks availability before saving. Two different requesters submitting the same time at the same moment can still both be saved as requests; the stylist approves one. Preventing that would need an overlap check in `request_online_booking` or a database constraint.
 

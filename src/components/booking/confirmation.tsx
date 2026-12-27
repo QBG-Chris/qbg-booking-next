@@ -2,7 +2,7 @@
 
 import { startTransition, useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Check, ImagePlus, Mail, Scissors } from "lucide-react";
+import { CalendarDays, Check, ImagePlus, MessageCircle, Scissors } from "lucide-react";
 import { Shell } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { StylistIdentity } from "@/components/stylist-identity";
 import { StylistLocation } from "@/components/stylist-location";
 import { Detail } from "./appointment-overview";
-import { address, displayDate, displayTime, duration, money } from "@/lib/booking";
+import { address, displayDate, displayTime, duration, formatPhone, money } from "@/lib/booking";
 import { loadReceipt } from "@/lib/receipt";
 import type { Profile, Receipt } from "@/lib/models";
 import { requestImageLabels } from "@/lib/request-images";
@@ -75,7 +75,12 @@ export function Confirmation({ profile }: { profile: Profile }) {
               value={displayDate(booking.appointment_date)}
               subtitle={displayTime(booking.appointment_start_time)}
             />
-            <Detail icon={Mail} label="Updates sent to" value={booking.client_email} />
+            <Detail
+              icon={MessageCircle}
+              label="Updates by text to"
+              value={formatPhone(booking.client_phone)}
+              subtitle="If you’ve replied STOP to a BlendIQ text before, reply START to it to get them."
+            />
             {!!receipt.images?.length && (
               <Detail
                 icon={ImagePlus}

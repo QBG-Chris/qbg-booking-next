@@ -11,6 +11,7 @@ import {
   localDate,
   normalizePhone,
   parseLocalDate,
+  salonNow,
   scheduleBlockPeriods,
   wallClock,
 } from "@/lib/booking";
@@ -258,6 +259,28 @@ describe("booking limits", () => {
       lastDate: "2026-10-27",
     });
   });
+  it("follows the stylist's time zone instead of an offset saved in another season", () => {
+    const limits = {
+      min_notice_hours: 24,
+      max_days_ahead: 7,
+      utc_offset_minutes: -360,
+      time_zone: "America/Chicago",
+    };
+    expect(bookingWindow(limits, instant)).toEqual({
+      earliest: "2026-10-20T10:30:20",
+      lastDate: "2026-10-26",
+    });
+    // An hour behind UTC-5 once daylight saving time ends on November 1.
+    expect(bookingWindow(limits, new Date("2026-11-02T15:30:20Z")).earliest).toBe(
+      "2026-11-03T09:30:20",
+    );
+    expect(bookingWindow({ ...limits, utc_offset_minutes: null }, instant).lastDate).toBe(
+      "2026-10-26",
+    );
+    expect(describeBookingLimits({ min_notice_hours: 24, time_zone: "UTC" })).toBe(
+      "Your stylist takes online requests at least 24 hours ahead.",
+    );
+  });
   it("tells visitors about the limits", () => {
     expect(describeBookingLimits({})).toBeNull();
     expect(describeBookingLimits({ min_notice_hours: 0, utc_offset_minutes: 0 })).toBeNull();
@@ -268,6 +291,33 @@ describe("booking limits", () => {
     expect(describeBookingLimits({ min_notice_hours: 72, utc_offset_minutes: 0 })).toBe(
       "Your stylist takes online requests at least 3 days ahead.",
     );
+  });
+});
+
+describe("the time at the salon", () => {
+  // Noon in Chicago is 10 AM in Los Angeles.
+  const instant = new Date("2026-10-19T17:00:00Z");
+  const offered = (time_zone: string | null) =>
+    availableSlots(
+      "2026-10-19",
+      demoServices[0],
+      demoAvailability,
+      [],
+      salonNow({ time_zone }, "America/Los_Angeles", instant),
+    )[0];
+
+  it("never offers a visitor in another time zone a time that has passed", () => {
+    expect(offered("America/Chicago")).toBe("12:30");
+  });
+  it("uses the visitor's clock until the stylist's is known", () => {
+    expect(offered(null)).toBe("10:30");
+  });
+  it("can be another day", () => {
+    const late = new Date("2026-10-20T05:30:00Z");
+    expect(salonNow({ time_zone: "America/Chicago" }, "America/Los_Angeles", late)).toEqual({
+      date: "2026-10-20",
+      time: "00:30",
+    });
   });
 });
 

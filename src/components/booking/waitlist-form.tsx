@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { BellRing, CheckCircle2 } from "lucide-react";
+import { PrivacyLink } from "@/components/privacy-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -223,7 +224,7 @@ export function WaitlistForm({
             )}
           </div>
           <p className="text-xs leading-6 text-muted-foreground">
-            Your stylist may call, text or email you about an opening.
+            Your stylist may call, text or email you about an opening. <PrivacyLink />
           </p>
           {error && (
             <Alert variant="destructive">

@@ -63,6 +63,17 @@ export function formatPhone(value: string): string {
         : `(${national.slice(0, 3)}) ${national.slice(3, 6)}-${national.slice(6)}`;
   return prefix ? `${prefix} ${formatted}` : formatted;
 }
+export const timeZoneSchema = z
+  .string()
+  .max(100)
+  .refine((value) => {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Choose a valid time zone.");
 export const detailsSchema = z.object({
   firstName: z.string().trim().min(2, "First name must be at least 2 characters.").max(100),
   lastName: z.string().trim().min(2, "Last name must be at least 2 characters.").max(100),
@@ -84,17 +95,8 @@ export const bookingRequestSchema = detailsSchema.extend({
   // Repeated on retries so the database returns the booking it already saved.
   requestKey: z.uuid().optional(),
   imageUploads: requestImageUploadsSchema.optional().default([]),
-  timeZone: z
-    .string()
-    .max(100)
-    .refine((value) => {
-      try {
-        new Intl.DateTimeFormat("en-US", { timeZone: value });
-        return true;
-      } catch {
-        return false;
-      }
-    }, "Choose a valid time zone."),
+  // The visitor's, for a stylist whose own time zone isn't known yet.
+  timeZone: timeZoneSchema,
 });
 export type BookingRequest = z.infer<typeof bookingRequestSchema>;
 
@@ -163,6 +165,18 @@ export function wallClock(timeZone: string, now = new Date()): { date: string; t
   };
 }
 
+/**
+ * The date and time at the salon, which its hours and appointments are saved in. Until the app
+ * has saved the stylist's time zone, the visitor's stands in: most clients live nearby.
+ */
+export function salonNow(
+  { time_zone }: Pick<Profile, "time_zone">,
+  visitorTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  now = new Date(),
+): { date: string; time: string } {
+  return wallClock(time_zone ?? visitorTimeZone, now);
+}
+
 /** Dated blocks are one-time; undated recurrence uses Monday=0 through Sunday=6. */
 export function scheduleBlockPeriods(date: string, blocks: ScheduleBlock[]): BusyPeriod[] {
   if (!isCalendarDate(date)) return [];
@@ -183,26 +197,35 @@ export function scheduleBlockPeriods(date: string, blocks: ScheduleBlock[]): Bus
 
 export type BookingLimits = Pick<
   Profile,
-  "min_notice_hours" | "max_days_ahead" | "utc_offset_minutes"
+  "min_notice_hours" | "max_days_ahead" | "utc_offset_minutes" | "time_zone"
 >;
+
+/** Whether "now" can be told at the salon, which limits are measured from. */
+function knowsClock({ time_zone, utc_offset_minutes }: BookingLimits): boolean {
+  return time_zone != null || utc_offset_minutes != null;
+}
 
 type BookingWindow = { earliest: string | null; lastDate: string | null };
 
 /**
  * The first moment and last day a stylist takes online requests for, on their own clock. Null
  * means no limit. The database refuses anything else (enforce_online_booking_limits), so keep
- * this the same as that trigger, including what it does without the stylist's UTC offset.
+ * this the same as that trigger. The UTC offset is only used until there is a time zone, and
+ * without either, notice isn't enforced and there is a day to spare.
  */
-export function bookingWindow(
-  { min_notice_hours: notice, max_days_ahead: days, utc_offset_minutes: offset }: BookingLimits,
-  now = new Date(),
-): BookingWindow {
+export function bookingWindow(limits: BookingLimits, now = new Date()): BookingWindow {
+  const { min_notice_hours: notice, max_days_ahead: days, utc_offset_minutes: offset } = limits;
   // The stylist's wall clock, written as if it were UTC so it compares with dates and times.
-  const clock = (hours: number) =>
-    new Date(now.getTime() + (offset ?? 0) * 60_000 + hours * 3_600_000).toISOString();
+  let local = now.getTime() + (offset ?? 0) * 60_000;
+  if (limits.time_zone) {
+    const { date, time } = wallClock(limits.time_zone, now);
+    local = Date.parse(`${date}T${time}:00Z`) + (now.getTime() % 60_000);
+  }
+  const clock = (hours: number) => new Date(local + hours * 3_600_000).toISOString();
+  const known = knowsClock(limits);
   return {
-    earliest: notice != null && offset != null ? clock(notice).slice(0, 19) : null,
-    lastDate: days != null ? clock((days + (offset == null ? 1 : 0)) * 24).slice(0, 10) : null,
+    earliest: notice != null && known ? clock(notice).slice(0, 19) : null,
+    lastDate: days != null ? clock((days + (known ? 0 : 1)) * 24).slice(0, 10) : null,
   };
 }
 
@@ -217,8 +240,7 @@ function plural(count: number, unit: string): string {
 
 /** The limits in a sentence, or null when there are none to mention. */
 export function describeBookingLimits(limits: BookingLimits): string | null {
-  // Without an offset, notice can't be measured and isn't enforced.
-  const hours = limits.utc_offset_minutes == null ? 0 : (limits.min_notice_hours ?? 0);
+  const hours = knowsClock(limits) ? (limits.min_notice_hours ?? 0) : 0;
   const days = limits.max_days_ahead;
   const rules = [
     hours &&

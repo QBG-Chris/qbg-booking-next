@@ -11,7 +11,12 @@ import {
   type BookingPayload,
   type SocialLink,
 } from "../models";
-import { BookingRequestConflict, BookingTimeUnavailable, scheduleBlockPeriods } from "../booking";
+import {
+  BookingRequestConflict,
+  BookingTimeUnavailable,
+  scheduleBlockPeriods,
+  timeZoneSchema,
+} from "../booking";
 import type { WaitlistEntry } from "../waitlist";
 import {
   demoAvailability,
@@ -97,6 +102,27 @@ async function hasPro(slug: string): Promise<boolean> {
   }
 }
 
+/** Null until the app has saved it, or when it can't be read. Bookings go on without it. */
+async function salonTimeZone(slug: string): Promise<string | null> {
+  try {
+    const owner = await publicProfileOwner(slug);
+    if (!owner) return null;
+    const { data, error, status } = await privilegedDatabase()
+      .from("UserSettings")
+      .select("time_zone")
+      .eq("user_id", owner)
+      .maybeSingle();
+    if (error) {
+      console.error("[booking] Time zone lookup failed.", { code: error.code, status });
+      return null;
+    }
+    return timeZoneSchema.safeParse(data?.time_zone).data ?? null;
+  } catch {
+    console.error("[booking] Time zone lookup failed. Check the server configuration.");
+    return null;
+  }
+}
+
 // Memoized per server render so metadata and the page share one profile read.
 export const getProfile = cache(async (slug: string) => {
   if (isDemo) return slug === demoProfile.slug ? demoProfile : null;
@@ -111,7 +137,11 @@ export const getProfile = cache(async (slug: string) => {
   if (error) throw new Error("We couldn’t load this stylist. Please try again.");
   if (!data) return null;
   const profile = profileSchema.parse(data);
-  if (profile.is_enabled) profile.is_enabled = await hasPro(slug);
+  if (profile.is_enabled)
+    [profile.is_enabled, profile.time_zone] = await Promise.all([
+      hasPro(slug),
+      salonTimeZone(slug),
+    ]);
   // Existing profiles store a path in the BookingProfiles storage bucket.
   if (profile.avatar_url && !/^https?:\/\//i.test(profile.avatar_url)) {
     profile.avatar_url = client.storage

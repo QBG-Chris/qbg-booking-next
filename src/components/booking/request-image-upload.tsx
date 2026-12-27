@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Camera, Check, ImagePlus, ScanFace, Sparkles, Upload, X } from "lucide-react";
+import { PrivacyLink } from "@/components/privacy-link";
 import { Button } from "@/components/ui/button";
 import {
   requestImageError,
@@ -285,7 +286,8 @@ export function RequestImageUpload({
         ))}
       </div>
       <p className="text-[11px] leading-5 text-muted-foreground">
-        JPG, PNG, or WebP · Up to 4 MB each. Photos attach when you send your request.
+        JPG, PNG, or WebP · Up to 4 MB each. Photos attach when you send your request.{" "}
+        <PrivacyLink />
       </p>
     </fieldset>
   );

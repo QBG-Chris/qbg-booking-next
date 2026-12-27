@@ -11,7 +11,14 @@ import { DetailsForm, type DetailErrors } from "./details-form";
 import { AppointmentOverview } from "./appointment-overview";
 import { Review } from "./review";
 import { WaitlistForm } from "./waitlist-form";
-import { availableSlots, bookingWindow, detailsSchema, duration, money } from "@/lib/booking";
+import {
+  availableSlots,
+  bookingWindow,
+  detailsSchema,
+  duration,
+  money,
+  salonNow,
+} from "@/lib/booking";
 import {
   busyPeriodSchema,
   type Availability,
@@ -107,7 +114,7 @@ export function BookingFlow({
           service,
           schedule,
           busy,
-          undefined,
+          salonNow(profile),
           bookingWindow(profile),
         );
         setSlots(nextSlots);

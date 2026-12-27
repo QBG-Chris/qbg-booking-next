@@ -43,6 +43,8 @@ const profileRowSchema = z.object({
   min_notice_hours: z.number().int().nonnegative().nullish(),
   max_days_ahead: z.number().int().positive().nullish(),
   utc_offset_minutes: z.number().int().nullish(),
+  // From the stylist's private settings; getProfile adds it.
+  time_zone: z.string().nullish(),
 });
 export const profileSchema = profileRowSchema.transform((row) => ({
   ...row,

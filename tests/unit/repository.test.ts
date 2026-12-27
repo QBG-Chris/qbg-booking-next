@@ -84,6 +84,61 @@ describe("live booking repository", () => {
     },
   );
 
+  it.each([
+    ["America/Chicago", "America/Chicago"],
+    [null, null],
+    // Browsers throw on names they don't know.
+    ["Mars/Olympus", null],
+  ])("reads the stylist's time zone %s with the server key", async (saved, shown) => {
+    const { requests } = await mockDatabase(() =>
+      Response.json([
+        {
+          id: 1,
+          slug: "jane-doe",
+          is_enabled: true,
+          user_id: "stylist-user",
+          tier: "pro",
+          status: "active",
+          time_zone: saved,
+        },
+      ]),
+    );
+    const { getProfile } = await import("@/lib/server/repository");
+    expect((await getProfile("jane-doe"))?.time_zone ?? null).toBe(shown);
+    const lookup = requests.find(({ url }) => url.pathname.endsWith("/UserSettings"))!;
+    expect(lookup.apikey).toBe("test-server-secret");
+    expect(lookup.url.searchParams.get("select")).toBe("time_zone");
+    expect(lookup.url.searchParams.get("user_id")).toBe("eq.stylist-user");
+  });
+
+  it("keeps booking open when the time zone can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const actual =
+      await vi.importActual<typeof import("@supabase/supabase-js")>("@supabase/supabase-js");
+    const fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes("/UserSettings")
+        ? Response.json({ code: "42703", message: "no such column" }, { status: 400 })
+        : Response.json([
+            {
+              id: 1,
+              slug: "jane-doe",
+              is_enabled: true,
+              user_id: "stylist-user",
+              tier: "pro",
+              status: "active",
+            },
+          ]),
+    );
+    createClient.mockImplementation((url, key, options) =>
+      actual.createClient(url, key, { ...options, global: { fetch } }),
+    );
+    const { getProfile } = await import("@/lib/server/repository");
+    await expect(getProfile("jane-doe")).resolves.toMatchObject({
+      is_enabled: true,
+      time_zone: null,
+    });
+  });
+
   it("saves the identity and appointment through the server-only booking RPC", async () => {
     const { requests } = await mockDatabase(() => Response.json(123));
     const { createBooking } = await import("@/lib/server/repository");

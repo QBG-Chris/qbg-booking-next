@@ -5,6 +5,7 @@ import {
   internationalPhone,
   localDate,
   parseLocalDate,
+  timeZoneSchema,
   wallClock,
 } from "./booking";
 import { slugSchema, type Service } from "./models";
@@ -37,17 +38,8 @@ export const waitlistRequestSchema = waitlistDetailsSchema.extend({
   hours: z.enum(Object.keys(waitlistHours) as [WaitlistHours, ...WaitlistHours[]]),
   // Repeated on retries so one person isn't added twice.
   requestKey: z.uuid(),
-  timeZone: z
-    .string()
-    .max(100)
-    .refine((value) => {
-      try {
-        wallClock(value);
-        return true;
-      } catch {
-        return false;
-      }
-    }, "Choose a valid time zone."),
+  // The visitor's, for a stylist whose own time zone isn't known yet.
+  timeZone: timeZoneSchema,
 });
 export type WaitlistRequest = z.infer<typeof waitlistRequestSchema>;
 
@@ -87,7 +79,7 @@ export function waitlistEntry(request: WaitlistRequest, service: Service): Waitl
   };
 }
 
-/** From today, in the visitor's time zone, to a year ahead. */
+/** From today, in the salon's time zone, to a year ahead. */
 export function isWaitlistDate(date: string, timeZone: string, now = new Date()): boolean {
   const today = wallClock(timeZone, now).date;
   return date >= today && date <= addDays(today, 366);

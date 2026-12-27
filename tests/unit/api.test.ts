@@ -96,6 +96,22 @@ describe("booking endpoint", () => {
     );
     expect(await response.json()).toMatchObject({ id: "b123", stylist: { slug: "jane-doe" } });
   });
+  it("refuses a time that has passed at the salon, wherever the visitor is", async () => {
+    // Noon in Chicago is 10 AM in Los Angeles.
+    vi.useFakeTimers({ now: new Date("2026-10-19T17:00:00Z"), toFake: ["Date"] });
+    try {
+      const passed = { ...input, date: "2026-10-19", timeZone: "America/Los_Angeles" };
+      vi.mocked(repository.getProfile).mockResolvedValue({
+        ...demoProfile,
+        time_zone: "America/Chicago",
+      });
+      expect((await POST(request({ ...passed, time: "11:00" }))).status).toBe(409);
+      expect(repository.createBooking).not.toHaveBeenCalled();
+      expect((await POST(request({ ...passed, time: "12:30" }))).status).toBe(201);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("rejects missing consent and malformed JSON without writing", async () => {
     expect((await POST(request({ ...input, smsConsent: false }))).status).toBe(400);
     const malformed = new NextRequest("http://localhost/api/bookings", {
