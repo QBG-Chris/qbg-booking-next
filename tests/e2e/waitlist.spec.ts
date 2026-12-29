@@ -31,6 +31,10 @@ test("a full day offers the waitlist", async ({ page }) => {
   await form.getByLabel("Last name").fill("Smith");
   await form.getByLabel("Email").fill("alex@example.com");
   await form.getByLabel("Phone number").fill("5551234567");
+  // Agreeing to texts is a choice of its own.
+  const texts = form.getByRole("checkbox", { name: "Text me when a time opens up" });
+  await expect(texts).not.toBeChecked();
+  await texts.check();
   const sent = page.waitForRequest("**/api/waitlist");
   await form.getByRole("button", { name: "Join the waitlist" }).click();
   expect((await sent).postDataJSON()).toMatchObject({
@@ -38,6 +42,7 @@ test("a full day offers the waitlist", async ({ page }) => {
     serviceId: "cut",
     flexibleDays: 14,
     hours: "morning",
+    textConsent: true,
   });
   // The development server compiles the endpoint on its first request.
   await expect(page.getByText("You’re on the waitlist")).toBeVisible({ timeout: 20_000 });

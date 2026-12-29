@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
+import type { BookingLook } from "./looks";
 import type { Profile } from "./models";
 
-export function profileAppearance(profile?: Pick<Profile, "theme" | "accent_color">) {
+export function profileAppearance(profile?: Pick<Profile, "theme" | "accent_color" | "look">) {
   const theme = profile?.theme === "light" ? "light" : "dark";
   const value = profile?.accent_color?.trim();
   const accent =
@@ -20,8 +21,11 @@ export function profileAppearance(profile?: Pick<Profile, "theme" | "accent_colo
   // Choose whichever label color has the higher WCAG contrast against the accent.
   const foreground = (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? "#000000" : "#ffffff";
 
+  const look: BookingLook = profile?.look ?? "classic";
+
   return {
     theme,
+    look,
     style: {
       colorScheme: theme,
       "--primary": `#${expanded}`,

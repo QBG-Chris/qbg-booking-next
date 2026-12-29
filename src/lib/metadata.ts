@@ -18,7 +18,8 @@ export function stylistMetadata(
   const description = summary(profile.bio || fallbackDescription);
   const images = profile.avatar_url ? [{ url: profile.avatar_url, alt: profile.display_name }] : [];
   return {
-    title,
+    // The template adds BlendIQ's name.
+    title: profile.hide_blendiq_credit ? { absolute: title } : title,
     description,
     openGraph: { title, description, type: "profile", images },
     twitter: { card: "summary", title, description, images: images.map((image) => image.url) },

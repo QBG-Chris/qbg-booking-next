@@ -36,12 +36,14 @@ export function AppointmentOverview({
   date,
   time,
   socialLinks,
+  inspiration,
 }: {
   profile: Profile;
   service?: Service;
   date: string;
   time: string;
   socialLinks: SocialLink[];
+  inspiration?: { image: string; title: string };
 }) {
   return (
     <Card className="rounded-xl py-0">
@@ -52,6 +54,16 @@ export function AppointmentOverview({
         <StylistIdentity profile={profile} />
         <StylistSocialLinks links={socialLinks} className="mt-5" />
         <Separator className="my-6" />
+        {inspiration && (
+          <div className="mb-5 flex items-center gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element -- The app has already resized it. */}
+            <img src={inspiration.image} alt="" className="h-18 w-14 rounded-lg object-cover" />
+            <div className="min-w-0">
+              <p className="mb-1 text-xs text-muted-foreground">You liked</p>
+              <p className="text-sm leading-6 font-medium break-words">{inspiration.title}</p>
+            </div>
+          </div>
+        )}
         <div className="space-y-5">
           <Detail
             icon={Scissors}
@@ -73,13 +85,14 @@ export function AppointmentOverview({
           <>
             <Separator className="my-6" />
             <div className="flex justify-between gap-3 text-sm">
-              <span>Service total</span>
+              <span>{service.price_is_from ? "Starting price" : "Service total"}</span>
               <span className="font-semibold">{money(service.price)}</span>
             </div>
           </>
         )}
         <p className="mt-6 text-xs leading-6 text-muted-foreground">
-          Your stylist will review your request and confirm your appointment.
+          Your stylist will review your request and confirm your appointment
+          {service?.price_is_from && " and the final price"}.
         </p>
       </CardContent>
     </Card>

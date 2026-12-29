@@ -27,7 +27,7 @@ For an isolated preview without database access:
 npm run dev:demo
 ```
 
-Enter **jane-doe**, or open [/jane-doe](http://localhost:3000/jane-doe). The demo uses the Flutter test profile and services. Requests return a sample confirmation and never write to Supabase. A banner identifies demo mode. Restart after changing environment settings; `NEXT_PUBLIC_` values are also embedded at build time.
+Enter **jane-doe**, or open [/jane-doe](http://localhost:3000/jane-doe). The demo uses the Flutter test profile and services. Requests return a sample confirmation and never write to Supabase. To see a look, add its name: [/jane-doe-luxe](http://localhost:3000/jane-doe-luxe), or `/jane-doe-luxe-dark` for its dark theme. A banner identifies demo mode. Restart after changing environment settings; `NEXT_PUBLIC_` values are also embedded at build time.
 
 ## Features and routes
 
@@ -35,7 +35,7 @@ Enter **jane-doe**, or open [/jane-doe](http://localhost:3000/jane-doe). The dem
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/`                                                    | Manual stylist lookup. `/?slug=jane-doe` redirects to the profile.                                                                                |
 | `/:slug`                                               | Stylist profile, bio, avatar, phone, email, and location.                                                                                         |
-| `/book/:slug`                                          | Service → date and time → client details → review.                                                                                                |
+| `/book/:slug`                                          | Service → date and time → client details → review. `?photo=` starts from a portfolio photo.                                                       |
 | `/book/:slug/confirmation`                             | Request receipt, including a short booking reference.                                                                                             |
 | `GET /api/stylists/:slug/availability?date=YYYY-MM-DD` | Busy start/end times only; no client contact details.                                                                                             |
 | `POST /api/bookings`                                   | Validates details and consent, resolves the stylist's active service, rechecks availability, and saves the request with the requester's identity. |
@@ -43,11 +43,19 @@ Enter **jane-doe**, or open [/jane-doe](http://localhost:3000/jane-doe). The dem
 
 The interface uses official shadcn/ui components (Base UI) and Tailwind CSS 4. Each stylist's `BookingProfiles.theme` (`light` or `dark`) controls the profile, booking flow, and confirmation page. Light mode uses a soft gray background with lighter cards; dark mode uses a near-black background with slightly lighter cards. `BookingProfiles.accent_color` accepts a three- or six-digit hex color (including `#`) and colors buttons, icons, selections, and focus rings. Button labels automatically use black or white for contrast. Missing or invalid themes fall back to dark mode; missing or invalid accents use a default BlendIQ accent suited to the selected theme. Profile settings are rendered on the server and take precedence over browser preferences or previously saved themes. The appointment overview and sticky action bar adapt for smaller screens. Keyboard-accessible native radio inputs select services and times.
 
+`BookingProfiles.look` is a complete style: `classic`, `soft`, `editorial`, `luxe`, `bold` or `natural`. Each has its own fonts, corners, background and buttons, in both themes, and the accent color works on all of them. `src/app/looks.css` draws them, and `src/app/fonts.ts` loads their fonts, which browsers only download for the look they show. Classic is the plain components. Missing and unknown looks are Classic too.
+
+The header shows the stylist's logo (`logo_url`, a path in the `BookingProfiles` bucket) or name. Stylists can also write their own `welcome_line`, `tagline`, `book_label` and `confirmation_note`; `pageWording` in `src/lib/looks.ts` has the words used without them. The note is shown below the sentence that says the request still needs confirming, never instead of it. “Powered by BlendIQ” is left out for `hide_blendiq_credit`, but only while the stylist has Pro. These columns come from the app's `20261228233000_booking_looks.sql`. Until it's applied, pages keep working with the Classic look.
+
+`PortfolioPhotos`, from the app's `20261228234000_booking_portfolio.sql`, has the stylist's work: a before and after, or an after alone. `getPortfolio` reads it with the server-only key and selects only what the page shows, because the table also says which client each photo is of. The files are public copies in the `BookingProfiles` bucket. **Book this look** opens `/book/:slug?photo=<id>` with the photo's service chosen, and puts which photo they liked in the notes, where the client can change it before sending. A photo that has been taken down, or whose service isn't offered any more, starts an ordinary booking. If the photos can't be read, the page is shown without them. The demo's photos are recolored hair swatches in `public/demo`.
+
+Services are in the stylist's order (`BookingServices.position`), then by name for any they haven't placed. Each can have a photo (`image_url`, a path in the `BookingProfiles` bucket) and a **Most loved** tag (`is_featured`). With `price_is_from`, the price is where it starts: use `servicePrice` wherever a service's price is shown, so it always says "from". The totals then say "Starting price" instead, and the request is saved with that price for the stylist to confirm. These columns come from the app's `20261228235000_booking_service_menu.sql`. Without them, services are in order of name.
+
 Details remain intact when moving between steps. Required fields are first name, last name, email, and a 10-digit US phone number. Phone numbers format as you type, with an optional `+1` country code, and are saved in international format (`+15551234567`). Notes are optional; explicit SMS consent is required before sending. Failed availability checks block progression and offer retry. Failed submissions retain the request for retry, and a retry of an unchanged request reuses its request key so it never saves a second booking. Confirmation data is stored in this tab's `sessionStorage` so refresh works; opening a confirmation in another browser/tab offers a path to start booking.
 
 ## Optional appointment photos
 
-The details step includes optional **Inspo photo** and **Selfie** uploads with drag and drop, keyboard-accessible file selection, previews, replacement, and removal. Either, both, or neither can be attached. JPG, PNG, and WebP files up to **4 MB each** are supported; HEIC must be converted first. Selected files stay in memory when moving between steps, and appear on review. They upload only after the appointment is requested.
+The details step includes optional **Inspo photo** and **Selfie** uploads with drag and drop, keyboard-accessible file selection, previews, replacement, and removal. Either, both, or neither can be attached. JPG, PNG, and WebP files are supported; HEIC must be converted first. The browser turns each one into a JPG of up to 3200 pixels before it's sent (`src/lib/prepare-photo.ts`), so photos of any usual size work, and where they were taken isn't sent. What's sent can be up to **4 MB**. Selected files stay in memory when moving between steps, and appear on review. They upload only after the appointment is requested.
 
 Selfies offer **Choose file** and **Take photo**. The camera option requests the front-facing camera, shows a live preview, and saves a captured photo as JPG. Cancelling keeps any previously selected selfie. Camera tracks stop when capturing, cancelling, or leaving the details step, including when a pending permission request resolves after leaving. [Browser camera access](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) requires permission and HTTPS (or localhost); unavailable or blocked cameras offer file selection instead.
 
@@ -79,13 +87,15 @@ The repository uses the existing `BookingProfiles`, `BookingServices`, `Availabi
 
 A page shows only what belongs to the link's owner: services, hours, and social links must match `BookingProfiles.user_id`, not just the slug. The app creates a profile with its link before the stylist fills in anything else, so a missing `display_name` falls back to the link's words (`jane-doe` becomes Jane Doe).
 
-Online booking is part of BlendIQ Pro. When the stylist's `Subscriptions` row isn't an active Pro plan, the page stays up but says they aren't taking requests, as it does when they turn booking off. `hasPro` in `repository.ts` follows the same rule as `isPro` in the app's `subscription_service.dart`. If the plan can't be read, booking stays open.
+Every BlendIQ plan has online booking. What the plan adds comes from the database's `plan_tier` function, through `planFeatures` in `repository.ts`: Plus and Pro take a waitlist, and BlendIQ texts clients only on Pro. Clients of other stylists are told to expect an email or a text from the stylist, and aren't asked to agree to automatic texts. If the plan can't be read, everything stays on. Deploy this after the app version that opens booking requests on Free (see `plans-rollout.md` in the app's `supabase/operations`).
 
 Stylists can limit how soon and how far ahead clients book (`min_notice_hours` and `max_days_ahead`). The site hides those days and times and says why. The database refuses them too, in the `enforce_online_booking_limits` trigger from the app's `20261227200000_salon_time_zone.sql`, so keep `bookingWindow` in `booking.ts` the same as that trigger.
 
 When `BookingProfiles` has a location, the stylist page and confirmation show a Google Maps embed (no API key required) and a **Get directions** button. iPhone and iPad open Apple Maps directions, Android hands the Google Maps link to the Maps app, and desktop browsers open Google Maps directions in a new tab.
 
-When a chosen day has no times left, the visitor can join the stylist's waitlist. `POST /api/waitlist` saves a row in the private `Waitlist` table with the server-only key, using `BookingProfiles.user_id` as its owner and `source = 'online'`. It needs the Blend IQ migration `20261211130450_waitlist.sql`; without it, joining fails and nothing is saved. Retrying with the same `request_key`, or joining again with the same phone for the same day, adds nothing. No client record or text is created: the stylist sees the entry in the app and decides whom to contact or book.
+When a chosen day has no times left, the visitor can join the stylist's waitlist. `POST /api/waitlist` saves a row in the private `Waitlist` table with the server-only key, using `BookingProfiles.user_id` as its owner and `source = 'online'`. It needs the Blend IQ migration `20261211130450_waitlist.sql`; without it, joining fails and nothing is saved. Retrying with the same `request_key`, or joining again with the same phone for the same day, adds nothing. No client record is created: the stylist sees the entry in the app and decides whom to contact or book.
+
+Pro stylists can have BlendIQ text the waitlist when a time opens up (the `texts_waitlist` function, from `20261228230000_waitlist_texts.sql`). Only then does the form ask for consent, unticked and optional, and save it as `texts_agreed_at`. Joining alone is never consent. If the setting can’t be read, nobody is asked. The database matches and queues those texts itself.
 
 Social profiles appear on the stylist page and in the booking overview. Links are scoped by `SocialLinks.stylist_slug`, with platform names joined from `SocialPlatforms` through `platform_id`. The destination is the stylist's configured `SocialLinks.link`, not the platform's generic URL. Store complete HTTP(S) profile URLs; incomplete entries and other URL schemes are omitted. Links open in a new tab to preserve the booking. Empty or inaccessible social profiles do not prevent booking. Both tables must allow the app's anonymous connection to read the intended public records. Demo mode includes sample Instagram and Facebook links.
 
@@ -119,6 +129,7 @@ The server rechecks availability before saving. Two different requesters submitt
 - `src/app/`: App Router pages, loading/error screens, and API routes.
 - `src/components/booking/`: Booking steps and request orchestration.
 - `src/components/ui/`: Components generated by the official shadcn CLI.
+- `src/lib/looks.ts` and `src/app/looks.css`: The looks a stylist can choose, and the page's wording.
 - `src/lib/models.ts`: Shared data types and runtime schemas.
 - `src/lib/booking.ts`: Validation, date/time handling, availability, and insert mapping.
 - `src/lib/server/repository.ts`: Server-only Supabase access and isolated demo adapter.
@@ -142,7 +153,7 @@ npm run test:e2e
 npm run build
 ```
 
-Browser tests use installed Google Chrome, start their own demo server on port **3100** with Webpack and isolated output under `.next/playwright/`, and stop it afterward. They never connect to the live database. Screenshots and traces are written to ignored `test-results/` folders. If Chrome is unavailable, install it or change the Playwright project to a locally installed browser.
+Browser tests use installed Google Chrome. They build the site in demo mode into `.next/playwright/`, serve it on port **3100**, and stop it afterward. They don't use the dev server, because it reloads the page when it compiles a new route. They never connect to the live database. Screenshots and traces are written to ignored `test-results/` folders. If Chrome is unavailable, install it or change the Playwright project to a locally installed browser.
 
 `npm audit --omit=dev` reports no production dependency vulnerabilities at migration time. The full audit reports upstream `braces` advisories through the ESLint/shadcn development tools; compatible audit fixes do not currently resolve them. Avoid the suggested forced downgrades, which replace the selected framework tooling with incompatible older versions.
 

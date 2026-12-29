@@ -75,7 +75,12 @@ describe("waitlist details", () => {
 });
 
 describe("joining the waitlist", () => {
-  async function database({ waiting = 0, insertCode = "" } = {}) {
+  async function database({
+    waiting = 0,
+    insertCode = "",
+    plan = "plus",
+    textsWaitlist = false,
+  } = {}) {
     const requests: { method: string; url: URL; key: string | null; body: unknown }[] = [];
     const fetch = vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(request));
@@ -89,8 +94,9 @@ describe("joining the waitlist", () => {
       if (url.pathname.endsWith("/BookingProfiles"))
         return Response.json({ ...demoProfile, user_id: "stylist-user" });
       if (url.pathname.endsWith("/BookingServices")) return Response.json(demoServices);
-      if (url.pathname.endsWith("/Subscriptions"))
-        return Response.json({ tier: "pro", status: "active", expires_at: null });
+      if (url.pathname.endsWith("/rpc/plan_tier")) return Response.json(plan);
+      if (url.pathname.endsWith("/rpc/texts_waitlist")) return Response.json(textsWaitlist);
+      if (method === "PATCH") return new Response(null, { status: 204 });
       if (method === "HEAD")
         return new Response(null, { headers: { "Content-Range": `*/${waiting}` } });
       return insertCode
@@ -110,7 +116,14 @@ describe("joining the waitlist", () => {
           body: JSON.stringify(body),
         }),
       );
-    return { post, inserts: () => requests.filter((request) => request.method === "POST") };
+    return {
+      post,
+      updates: () => requests.filter((request) => request.method === "PATCH"),
+      inserts: () =>
+        requests.filter(
+          (request) => request.url.pathname.endsWith("/Waitlist") && request.method === "POST",
+        ),
+    };
   }
 
   it("adds them for the stylist who owns the link, with the server key", async () => {
@@ -121,6 +134,40 @@ describe("joining the waitlist", () => {
       key: "test-server-secret",
       body: { ...entry, user_id: "stylist-user", source: "online", request_key: requestKey },
     });
+  });
+  it("records that someone agreed to texts, only when they did and were asked", async () => {
+    const agreed = async (options: object, textConsent?: boolean) => {
+      vi.resetModules();
+      const { post, inserts } = await database({ plan: "pro", textsWaitlist: true, ...options });
+      expect((await post({ ...input, textConsent })).status).toBe(201);
+      return (inserts()[0].body as Record<string, unknown>).texts_agreed_at;
+    };
+    expect(await agreed({}, true)).toBe("2099-12-01T18:00:00.000Z");
+    expect(await agreed({}, false)).toBeUndefined();
+    expect(await agreed({})).toBeUndefined();
+    // The stylist doesn't send any, so nobody was asked.
+    expect(await agreed({ textsWaitlist: false }, true)).toBeUndefined();
+    expect(await agreed({ plan: "plus" }, true)).toBeUndefined();
+  });
+  it("saves the agreement of someone who was already waiting", async () => {
+    const { post, inserts, updates } = await database({
+      waiting: 1,
+      plan: "pro",
+      textsWaitlist: true,
+    });
+    expect((await post({ ...input, textConsent: true })).status).toBe(201);
+    expect(inserts()).toHaveLength(0);
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0].body).toEqual({ texts_agreed_at: "2099-12-01T18:00:00.000Z" });
+    const { searchParams } = updates()[0].url;
+    expect(searchParams.get("user_id")).toBe("eq.stylist-user");
+    expect(searchParams.get("client_phone")).toBe("eq.+15551234567");
+    expect(searchParams.get("texts_agreed_at")).toBe("is.null");
+  });
+  it("is closed when the stylist's plan has no waitlist", async () => {
+    const { post, inserts } = await database({ plan: "free" });
+    expect((await post()).status).toBe(409);
+    expect(inserts()).toHaveLength(0);
   });
   it("doesn't add someone already waiting for that day", async () => {
     const { post, inserts } = await database({ waiting: 1 });

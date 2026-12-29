@@ -36,6 +36,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This stylist is no longer available." }, { status: 404 });
     if (!profile.is_enabled)
       return NextResponse.json({ error: bookingUnavailableMessage }, { status: 409 });
+    if (profile.sends_texts && !input.smsConsent)
+      return NextResponse.json({ error: "SMS consent is required." }, { status: 400 });
 
     const [services, schedule, busy] = await Promise.all([
       getServices(input.slug),

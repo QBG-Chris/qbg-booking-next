@@ -1,0 +1,370 @@
+/*
+ * The looks a stylist can choose for their page. Each sets its colors for light and dark, then its
+ * type, corners and buttons. Classic isn't here: it's the components as they are.
+ *
+ * --primary is the stylist's accent color. The selectors name the theme too, so they win over the
+ * palettes in globals.css.
+ */
+
+/* Headings use the page's own font unless a look gives them another. */
+[data-look] .font-heading {
+  font-family: inherit;
+}
+
+/*
+ * A name is as large as its look wants, unless its longest word wouldn't fit on a line. A look sets
+ * --name-size, and --letter-width: about how wide its letters are, in ems.
+ */
+[data-look]:not([data-look="classic"]) [data-slot="profile-intro"] {
+  container-type: inline-size;
+}
+[data-look]:not([data-look="classic"]) [data-slot="profile-name"] {
+  font-size: min(
+    var(--name-size, clamp(2.25rem, 9vw, 3rem)),
+    calc(100cqi / (var(--longest-word) * var(--letter-width, 0.62)))
+  );
+}
+
+/* Soft: round and gentle, with the accent color washed over the page. */
+.light[data-look="soft"] {
+  --background: color-mix(in srgb, var(--primary) 8%, #fffcfc);
+  --foreground: #2b2427;
+  --card: #ffffff;
+  --card-foreground: #2b2427;
+  --popover: #ffffff;
+  --popover-foreground: #2b2427;
+  --secondary: color-mix(in srgb, var(--primary) 14%, #ffffff);
+  --muted: color-mix(in srgb, var(--primary) 9%, #f5f1f2);
+  --muted-foreground: #65595e;
+  --border: color-mix(in srgb, var(--primary) 18%, #eee7e9);
+  --input: color-mix(in srgb, var(--primary) 28%, #d9d0d3);
+}
+.dark[data-look="soft"] {
+  --background: color-mix(in srgb, var(--primary) 9%, #131012);
+  --foreground: #f8f1f3;
+  --card: color-mix(in srgb, var(--primary) 11%, #1d191b);
+  --card-foreground: #f8f1f3;
+  --popover: #1d191b;
+  --popover-foreground: #f8f1f3;
+  --muted: color-mix(in srgb, var(--primary) 13%, #272124);
+  --muted-foreground: #d0c5c9;
+  --border: color-mix(in srgb, var(--primary) 20%, #322a2d);
+  --input: color-mix(in srgb, var(--primary) 26%, #42383c);
+}
+[data-look="soft"] {
+  --radius: 1.1rem;
+  font-family: var(--font-nunito), sans-serif;
+
+  .font-heading {
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+  .look-button {
+    border-radius: 999px;
+    font-weight: 700;
+  }
+  [data-slot="card"] {
+    box-shadow:
+      0 0 0 1px var(--card-line, var(--border)),
+      0 18px 40px -26px color-mix(in srgb, var(--primary) 55%, transparent);
+  }
+}
+
+/* Editorial: a magazine page. Black and white, sharp corners, thin rules. */
+.light[data-look="editorial"] {
+  --background: #ffffff;
+  --foreground: #0b0b0b;
+  --card: #ffffff;
+  --card-foreground: #0b0b0b;
+  --popover: #ffffff;
+  --popover-foreground: #0b0b0b;
+  --secondary: color-mix(in srgb, var(--primary) 9%, #ffffff);
+  --muted: #f2f2f2;
+  --muted-foreground: #5a5a5a;
+  --border: #cfcfcf;
+  --input: #8d8d8d;
+}
+.dark[data-look="editorial"] {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #000000;
+  --card-foreground: #ffffff;
+  --popover: #000000;
+  --popover-foreground: #ffffff;
+  --muted: #1b1b1b;
+  --muted-foreground: #b0b0b0;
+  --border: #3a3a3a;
+  --input: #6f6f6f;
+}
+[data-look="editorial"] {
+  --radius: 0rem;
+  font-family: var(--font-jost), sans-serif;
+
+  .font-heading {
+    font-family: var(--font-bodoni), serif;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  [data-slot="profile-name"] {
+    --name-size: clamp(3rem, 13vw, 5.25rem);
+    --letter-width: 0.6;
+    font-weight: 400;
+    line-height: 0.95;
+    letter-spacing: -0.045em;
+  }
+  .look-button {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  [data-slot^="avatar"],
+  [data-slot="avatar"]::after,
+  [data-slot="social-link"] {
+    border-radius: 0;
+  }
+  [data-slot="avatar"] {
+    --tw-ring-shadow: 0 0 #0000;
+  }
+  [data-slot="card"] {
+    box-shadow: 0 0 0 1px var(--card-line, var(--foreground));
+  }
+  [data-slot="badge"] {
+    padding-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+}
+
+/* Luxe: a quiet boutique. Roman capitals, centered, with a second line around everything. */
+.light[data-look="luxe"] {
+  --background: #f1f0ee;
+  --foreground: #1b1917;
+  --card: #fbfaf9;
+  --card-foreground: #1b1917;
+  --popover: #fbfaf9;
+  --popover-foreground: #1b1917;
+  --secondary: color-mix(in srgb, var(--primary) 10%, #fbfaf9);
+  --muted: #e6e4e1;
+  --muted-foreground: #5f5a54;
+  --border: color-mix(in srgb, var(--primary) 26%, #d8d4ce);
+  --input: color-mix(in srgb, var(--primary) 36%, #bdb7af);
+}
+.dark[data-look="luxe"] {
+  --background: #0c0b0a;
+  --foreground: #f4efe8;
+  --card: #141210;
+  --card-foreground: #f4efe8;
+  --popover: #141210;
+  --popover-foreground: #f4efe8;
+  --muted: #221f1c;
+  --muted-foreground: #b3aa9f;
+  --border: color-mix(in srgb, var(--primary) 32%, #25211d);
+  --input: color-mix(in srgb, var(--primary) 42%, #3b352f);
+}
+[data-look="luxe"] {
+  --radius: 0.125rem;
+  font-family: var(--font-jost), sans-serif;
+
+  .font-heading {
+    font-family: var(--font-marcellus), serif;
+    font-weight: 400;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  [data-slot="profile-name"] {
+    --letter-width: 0.84;
+  }
+  [data-slot="profile-intro"] {
+    text-align: center;
+
+    [data-slot="avatar"] {
+      margin-inline: auto;
+    }
+    ul {
+      justify-content: center;
+    }
+  }
+  .look-button {
+    font-weight: 500;
+    letter-spacing: 0.08em;
+
+    /* A focused button keeps its own ring. */
+    &:not(:focus-visible) {
+      box-shadow:
+        0 0 0 2px var(--card),
+        0 0 0 3px var(--look-button-line, var(--primary));
+    }
+  }
+  [data-slot="avatar"] {
+    --tw-ring-shadow: 0 0 0 4px var(--background), 0 0 0 5px var(--primary);
+  }
+  [data-slot="card"] {
+    outline: 1px solid var(--card-line, var(--border));
+    outline-offset: -7px;
+    box-shadow: 0 0 0 1px var(--card-line, var(--border));
+  }
+  [data-slot="badge"] {
+    border-color: var(--border);
+    background: none;
+    letter-spacing: 0.08em;
+  }
+}
+
+/* Bold: a poster. Heavy type, thick outlines, hard shadows. */
+.light[data-look="bold"] {
+  --background: color-mix(in srgb, var(--primary) 20%, #ffffff);
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
+  --popover: #ffffff;
+  --popover-foreground: #000000;
+  --secondary: color-mix(in srgb, var(--primary) 26%, #ffffff);
+  --muted: #ececec;
+  --muted-foreground: #464646;
+  --border: #000000;
+  --input: #000000;
+}
+.dark[data-look="bold"] {
+  --background: #0a0a0a;
+  --foreground: #ffffff;
+  --card: #191919;
+  --card-foreground: #ffffff;
+  --popover: #191919;
+  --popover-foreground: #ffffff;
+  --secondary: color-mix(in srgb, var(--primary) 26%, #191919);
+  --muted: #2a2a2a;
+  --muted-foreground: #d2d2d2;
+  --border: #ffffff;
+  --input: #ffffff;
+}
+[data-look="bold"] {
+  --radius: 0.5rem;
+  font-family: var(--font-archivo), sans-serif;
+
+  .font-heading {
+    font-stretch: 125%;
+    font-weight: 900;
+    letter-spacing: -0.045em;
+  }
+  [data-slot="profile-name"] {
+    --name-size: clamp(2.5rem, 11vw, 4.25rem);
+    --letter-width: 0.86;
+    line-height: 0.95;
+  }
+  .look-button {
+    border: 2px solid var(--foreground);
+    font-weight: 800;
+
+    &:not(:focus-visible) {
+      box-shadow: 3px 3px 0 var(--foreground);
+    }
+    &:active {
+      translate: 2px 2px;
+      box-shadow: 1px 1px 0 var(--foreground);
+    }
+  }
+  [data-slot="avatar"] {
+    --tw-ring-shadow: 0 0 0 2px var(--foreground), 5px 5px 0 2px var(--foreground);
+  }
+  [data-slot^="avatar"],
+  [data-slot="avatar"]::after {
+    border-radius: 0.75rem;
+  }
+  [data-slot="card"] {
+    box-shadow:
+      0 0 0 2px var(--foreground),
+      5px 5px 0 2px var(--card-line, var(--foreground));
+  }
+  [data-slot="badge"] {
+    border: 2px solid var(--foreground);
+    font-weight: 700;
+  }
+  [data-slot="page-header"] {
+    border-bottom-width: 2px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+
+    [data-slot="badge"] {
+      border-color: currentColor;
+      color: inherit;
+    }
+  }
+}
+
+/* Natural: botanical greens, a soft serif, and corners shaped like a leaf. */
+.light[data-look="natural"] {
+  --background: #e9ece2;
+  --foreground: #20271c;
+  --card: #f8f9f4;
+  --card-foreground: #20271c;
+  --popover: #f8f9f4;
+  --popover-foreground: #20271c;
+  --secondary: color-mix(in srgb, var(--primary) 13%, #eef1e7);
+  --muted: #dee3d4;
+  --muted-foreground: #535c4c;
+  --border: #cdd4c0;
+  --input: #aab49b;
+}
+.dark[data-look="natural"] {
+  --background: #11170f;
+  --foreground: #eef2e8;
+  --card: #1a2217;
+  --card-foreground: #eef2e8;
+  --popover: #1a2217;
+  --popover-foreground: #eef2e8;
+  --muted: #263022;
+  --muted-foreground: #aeb8a5;
+  --border: #33402d;
+  --input: #4c5b44;
+}
+[data-look="natural"] {
+  --radius: 0.75rem;
+  font-family: var(--font-nunito), sans-serif;
+
+  .font-heading {
+    font-family: var(--font-fraunces), serif;
+    font-variation-settings: "SOFT" 100;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  .look-button {
+    border-radius: 1.1rem 0.3rem;
+    font-weight: 700;
+  }
+  [data-slot="card"] {
+    border-radius: 1.75rem 0.4rem;
+    box-shadow: 0 0 0 1px var(--card-line, var(--border));
+  }
+  /* An arched window for the large photo. The small ones stay round. */
+  [data-slot="profile-intro"] [data-slot="avatar"] {
+    height: 9rem;
+
+    &,
+    &::after,
+    [data-slot^="avatar"] {
+      border-radius: 999px 999px 1rem 1rem;
+    }
+    img {
+      height: 100%;
+    }
+  }
+}
+
+/* The chosen service is outlined in the accent color, whatever a look draws around its cards. */
+[data-look] input:checked + [data-slot="card"] {
+  --card-line: var(--primary);
+}
+[data-look="editorial"] input:checked + [data-slot="card"] {
+  box-shadow: 0 0 0 2px var(--card-line);
+}
+[data-look="bold"] input:checked + [data-slot="card"] {
+  background: var(--secondary);
+}
+/* Secondary buttons aren't in the accent color, so neither is the line around them. */
+.look-button-outline {
+  --look-button-line: var(--border);
+}

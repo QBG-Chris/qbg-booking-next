@@ -44,6 +44,7 @@ export function StylistSocialLinks({
           return (
             <li key={link.id} className="min-w-0 max-w-full">
               <a
+                data-slot="social-link"
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"

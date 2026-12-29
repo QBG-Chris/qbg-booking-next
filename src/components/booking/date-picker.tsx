@@ -42,8 +42,8 @@ export function DatePicker({
   onDate: (value: string) => void;
   onTime: (value: string) => void;
   onRetry: () => void;
-  /** Shown when the chosen day is full. */
-  waitlist: ReactNode;
+  /** Shown when the chosen day is full, if the stylist takes a waitlist. */
+  waitlist?: ReactNode;
 }) {
   const today = parseLocalDate(salonNow(limits).date);
   const bookable = bookingWindow(limits);
@@ -114,7 +114,9 @@ export function DatePicker({
                 <CalendarDays />
                 <AlertTitle>No available times for this date</AlertTitle>
                 <AlertDescription>
-                  Try another day, or join the waitlist to hear about an opening.
+                  {waitlist
+                    ? "Try another day, or join the waitlist to hear about an opening."
+                    : "Try another day, or contact your stylist directly."}
                 </AlertDescription>
               </Alert>
               {waitlist}

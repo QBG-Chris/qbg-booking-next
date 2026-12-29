@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 export const REQUEST_IMAGES_BUCKET = "RequestImages";
+/** The largest photo that can be sent. The bucket has the same limit. */
 export const MAX_REQUEST_IMAGE_BYTES = 4 * 1024 * 1024;
+/** The largest one to open. It's made smaller in the browser before it's sent. */
+export const MAX_CHOSEN_IMAGE_BYTES = 50 * 1024 * 1024;
 export const requestImageKinds = ["inspo", "selfie"] as const;
 export const requestImageKindSchema = z.enum(requestImageKinds);
 export const requestImageContentTypeSchema = z.enum(["image/jpeg", "image/png", "image/webp"]);
@@ -24,11 +27,14 @@ export const requestImageLabels: Record<RequestImageKind, string> = {
   selfie: "Selfie",
 };
 
-export function requestImageError(file: Pick<File, "size" | "type">): string | undefined {
+export function requestImageError(
+  file: Pick<File, "size" | "type">,
+  maxBytes = MAX_REQUEST_IMAGE_BYTES,
+): string | undefined {
   if (!requestImageContentTypeSchema.safeParse(file.type).success)
     return "Choose a JPG, PNG, or WebP image. Convert HEIC photos to JPG first.";
   if (file.size === 0) return "This image is empty. Choose another photo.";
-  if (file.size > MAX_REQUEST_IMAGE_BYTES) return "Choose an image smaller than 4 MB.";
+  if (file.size > maxBytes) return `Choose an image smaller than ${maxBytes / (1024 * 1024)} MB.`;
 }
 
 /** Check the actual file header as well as the browser-supplied MIME type. */

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { MAX_REQUEST_IMAGE_BYTES, requestImageError } from "@/lib/request-images";
+import {
+  MAX_CHOSEN_IMAGE_BYTES,
+  MAX_REQUEST_IMAGE_BYTES,
+  requestImageError,
+} from "@/lib/request-images";
 
 vi.mock("server-only", () => ({}));
 const { storageClient, bucket, upload, getBucket } = vi.hoisted(() => {
@@ -157,5 +161,11 @@ describe("appointment photo storage", () => {
       "4 MB",
     );
     expect(requestImageError({ size: 100, type: "image/webp" })).toBeUndefined();
+    // Before it's made smaller, a photo can be much larger.
+    const large = { size: MAX_REQUEST_IMAGE_BYTES * 3, type: "image/jpeg" };
+    expect(requestImageError(large, MAX_CHOSEN_IMAGE_BYTES)).toBeUndefined();
+    expect(
+      requestImageError({ ...large, size: MAX_CHOSEN_IMAGE_BYTES + 1 }, MAX_CHOSEN_IMAGE_BYTES),
+    ).toContain("50 MB");
   });
 });

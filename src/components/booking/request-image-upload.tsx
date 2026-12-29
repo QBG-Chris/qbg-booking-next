@@ -1,11 +1,20 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Camera, Check, ImagePlus, ScanFace, Sparkles, Upload, X } from "lucide-react";
+import {
+  Camera,
+  Check,
+  ImagePlus,
+  LoaderCircle,
+  ScanFace,
+  Sparkles,
+  Upload,
+  X,
+} from "lucide-react";
 import { PrivacyLink } from "@/components/privacy-link";
 import { Button } from "@/components/ui/button";
+import { prepareRequestImage } from "@/lib/prepare-photo";
 import {
-  requestImageError,
   requestImageKinds,
   requestImageLabels,
   type RequestImageFiles,
@@ -37,11 +46,16 @@ export function PhotoPreview({
 function ImageUpload({
   kind,
   file,
+  preparing,
   onChange,
+  onPreparing,
 }: {
   kind: RequestImageKind;
   file?: File;
+  /** Whether a chosen photo is still being made ready. */
+  preparing: boolean;
   onChange: (file?: File) => void;
+  onPreparing: (preparing: boolean) => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -59,18 +73,20 @@ function ImageUpload({
     wasCameraOpen.current = cameraOpen;
   }, [cameraOpen]);
 
-  function select(files: File[]) {
-    if (!files.length) return;
+  async function select(files: File[]) {
+    if (!files.length || preparing) return;
     if (files.length > 1) {
       setError("Choose one photo for this upload.");
       return;
     }
-    const nextError = requestImageError(files[0]);
-    setError(nextError || "");
-    if (!nextError) {
-      onChange(files[0]);
-      setCameraOpen(false);
-    }
+    setError("");
+    setCameraOpen(false);
+    // The form waits for this, and keeps the photo even if they've left the step.
+    onPreparing(true);
+    const prepared = await prepareRequestImage(files[0]);
+    if (prepared.file) onChange(prepared.file);
+    else setError(prepared.error);
+    onPreparing(false);
   }
 
   return (
@@ -97,7 +113,7 @@ function ImageUpload({
           event.preventDefault();
           dragDepth.current = 0;
           setDragging(false);
-          select(Array.from(event.dataTransfer.files));
+          void select(Array.from(event.dataTransfer.files));
         }}
         className={cn(
           "relative overflow-hidden rounded-xl border border-dashed bg-background/60 transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/30",
@@ -118,19 +134,29 @@ function ImageUpload({
           aria-invalid={!!error}
           className="peer sr-only"
           onChange={(event) => {
-            select(Array.from(event.target.files || []));
+            void select(Array.from(event.target.files || []));
             event.target.value = "";
           }}
         />
         {cameraOpen ? (
           <SelfieCamera
-            onCapture={(photo) => select([photo])}
+            onCapture={(photo) => {
+              // Already drawn at the size it's sent.
+              setError("");
+              setCameraOpen(false);
+              onChange(photo);
+            }}
             onCancel={() => setCameraOpen(false)}
             onChooseFile={() => {
               setCameraOpen(false);
               input.current?.click();
             }}
           />
+        ) : preparing ? (
+          <div className="flex min-h-48 flex-col items-center justify-center gap-4 px-4 py-7 text-center">
+            <LoaderCircle className="size-5 animate-spin text-primary" aria-hidden="true" />
+            <span className="text-xs font-semibold text-primary">Preparing your photo…</span>
+          </div>
         ) : file ? (
           <>
             <div className="relative aspect-[4/3] bg-muted/50 p-2">
@@ -207,7 +233,7 @@ function ImageUpload({
             </span>
           </label>
         )}
-        {kind === "selfie" && !cameraOpen && (
+        {kind === "selfie" && !cameraOpen && !preparing && (
           <div className="flex flex-wrap justify-center gap-2 border-t px-3 py-3">
             <Button
               type="button"
@@ -247,7 +273,11 @@ function ImageUpload({
         </p>
       )}
       <span className="sr-only" role="status">
-        {file ? `${label} selected: ${file.name}` : `${label} not selected`}
+        {preparing
+          ? `Preparing ${label.toLowerCase()}`
+          : file
+            ? `${label} selected: ${file.name}`
+            : `${label} not selected`}
       </span>
     </div>
   );
@@ -255,10 +285,14 @@ function ImageUpload({
 
 export function RequestImageUpload({
   images,
+  preparing,
   onChange,
+  onPreparing,
 }: {
   images: RequestImageFiles;
+  preparing: RequestImageKind[];
   onChange: (kind: RequestImageKind, file?: File) => void;
+  onPreparing: (kind: RequestImageKind, preparing: boolean) => void;
 }) {
   return (
     <fieldset className="space-y-5 border-t pt-6">
@@ -281,13 +315,14 @@ export function RequestImageUpload({
             key={kind}
             kind={kind}
             file={images[kind]}
+            preparing={preparing.includes(kind)}
             onChange={(file) => onChange(kind, file)}
+            onPreparing={(isPreparing) => onPreparing(kind, isPreparing)}
           />
         ))}
       </div>
       <p className="text-[11px] leading-5 text-muted-foreground">
-        JPG, PNG, or WebP · Up to 4 MB each. Photos attach when you send your request.{" "}
-        <PrivacyLink />
+        JPG, PNG, or WebP. Photos attach when you send your request. <PrivacyLink />
       </p>
     </fieldset>
   );

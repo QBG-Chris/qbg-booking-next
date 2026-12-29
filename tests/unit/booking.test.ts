@@ -13,6 +13,8 @@ import {
   parseLocalDate,
   salonNow,
   scheduleBlockPeriods,
+  servicePrice,
+  sortServices,
   wallClock,
 } from "@/lib/booking";
 import { demoAvailability, demoServices } from "@/lib/demo";
@@ -175,9 +177,9 @@ describe("booking validation and payload", () => {
       time: "21:30",
     });
   });
-  it("requires contact fields, a valid US phone, and explicit consent", () => {
+  it("requires contact fields, a valid US phone, and an answer about texts", () => {
     expect(detailsSchema.safeParse({ ...input, firstName: "", phone: "555" }).success).toBe(false);
-    expect(bookingRequestSchema.safeParse({ ...input, smsConsent: false }).success).toBe(false);
+    expect(bookingRequestSchema.safeParse({ ...input, smsConsent: undefined }).success).toBe(false);
     expect(bookingRequestSchema.safeParse({ ...input, slug: "../other" }).success).toBe(false);
     expect(bookingRequestSchema.safeParse({ ...input, timeZone: "made-up" }).success).toBe(false);
     expect(bookingRequestSchema.safeParse(input).success).toBe(true);
@@ -328,5 +330,30 @@ describe("a stylist's name", () => {
     [" Jane’s Chair ", "jane-doe", "Jane’s Chair"],
   ])("shows %j at /%s as %s", (display_name, slug, shown) => {
     expect(profileSchema.parse({ id: 1, slug, display_name }).display_name).toBe(shown);
+  });
+});
+
+describe("the service menu", () => {
+  const service = demoServices[0];
+
+  it("says when a price is only where it starts", () => {
+    expect(servicePrice({ price: 180, price_is_from: true })).toBe("from $180.00");
+    for (const price_is_from of [false, null, undefined])
+      expect(servicePrice({ price: 180, price_is_from })).toBe("$180.00");
+  });
+
+  it("follows the stylist's order, then the name", () => {
+    const menu = [
+      { ...service, name: "Trim" },
+      { ...service, name: "Gloss", position: 2 },
+      { ...service, name: "Blowout" },
+      { ...service, name: "Color", position: 1 },
+    ];
+    expect(sortServices(menu).map(({ name }) => name)).toEqual([
+      "Color",
+      "Gloss",
+      "Blowout",
+      "Trim",
+    ]);
   });
 });

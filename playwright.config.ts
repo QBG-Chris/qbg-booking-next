@@ -15,8 +15,10 @@ export default defineConfig({
   },
   projects: [{ name: "chrome", use: { ...devices["Desktop Chrome"], channel: "chrome" } }],
   webServer: {
-    command: "npm run dev:demo -- --webpack --hostname 127.0.0.1 --port 3100",
-    env: { BOOKING_E2E: "true" },
+    // What visitors get. The dev server reloads the page when it compiles a new route, which can
+    // cancel a navigation or empty a form in the middle of a test.
+    command: "npm run build && npm start -- --hostname 127.0.0.1 --port 3100",
+    env: { BOOKING_E2E: "true", NEXT_PUBLIC_DEMO_MODE: "true" },
     url: "http://127.0.0.1:3100",
     reuseExistingServer: false,
     timeout: 120000,

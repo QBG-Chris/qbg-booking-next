@@ -1,5 +1,7 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowRight, Mail, Phone } from "lucide-react";
+import { Portfolio } from "./portfolio";
 import { Shell } from "./shell";
 import { StylistAvatar } from "./stylist-identity";
 import { StylistLocation } from "./stylist-location";
@@ -9,27 +11,43 @@ import { buttonVariants } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import { Separator } from "./ui/separator";
 import { bookingUnavailableMessage } from "@/lib/booking";
-import type { Profile, SocialLink } from "@/lib/models";
+import { longestWord, pageWording } from "@/lib/looks";
+import type { Profile, Service, SocialLink } from "@/lib/models";
+import type { PortfolioPhoto } from "@/lib/portfolio";
+import { cn } from "@/lib/utils";
 
 export function ProfilePage({
   profile,
   socialLinks,
+  portfolio = [],
+  services = [],
 }: {
   profile: Profile;
   socialLinks: SocialLink[];
+  portfolio?: PortfolioPhoto[];
+  /** What the portfolio's photos can book. */
+  services?: Service[];
 }) {
+  const { welcomeLine, tagline, bookLabel } = pageWording(profile);
   return (
-    <Shell profile={profile} title={profile.display_name} backHref="/">
+    <Shell profile={profile}>
       <div className="grid gap-12 py-3 md:grid-cols-[1fr_380px] md:gap-20">
-        <section>
-          <Badge variant="secondary" className="mb-9">
-            Welcome to your stylist’s space
+        <section data-slot="profile-intro" className="min-w-0">
+          <Badge
+            variant="secondary"
+            className="mb-9 h-auto max-w-full rounded-2xl py-1 whitespace-normal"
+          >
+            {welcomeLine}
           </Badge>
           <StylistAvatar profile={profile} large />
-          <h1 className="mt-7 text-4xl font-semibold tracking-tight sm:text-5xl">
+          <h1
+            data-slot="profile-name"
+            style={{ "--longest-word": longestWord(profile.display_name) } as CSSProperties}
+            className="mt-7 font-heading text-4xl font-semibold tracking-tight break-words sm:text-5xl"
+          >
             {profile.display_name}
           </h1>
-          <p className="mt-3 text-muted-foreground">A fresh look starts here.</p>
+          <p className="mt-3 break-words text-muted-foreground">{tagline}</p>
           <StylistSocialLinks links={socialLinks} className="mt-7" />
           {profile.bio && (
             <div className="mt-9 border-t pt-7">
@@ -44,7 +62,7 @@ export function ProfilePage({
           <CardContent className="p-6 sm:p-7">
             {profile.is_enabled ? (
               <>
-                <h2 className="text-xl font-semibold tracking-tight">
+                <h2 className="font-heading text-xl font-semibold tracking-tight text-balance">
                   Let’s make it a good hair day.
                 </h2>
                 <p className="mt-3 text-sm leading-7 text-muted-foreground">
@@ -52,9 +70,12 @@ export function ProfilePage({
                 </p>
                 <Link
                   href={`/book/${profile.slug}`}
-                  className={`${buttonVariants()} mt-6 h-11 w-full justify-between px-4`}
+                  className={cn(
+                    buttonVariants(),
+                    "mt-6 h-auto min-h-11 w-full justify-between px-4 py-2 text-left whitespace-normal",
+                  )}
                 >
-                  Book an appointment
+                  <span className="min-w-0 break-words">{bookLabel}</span>
                   <ArrowRight className="size-4" />
                 </Link>
               </>
@@ -94,6 +115,7 @@ export function ProfilePage({
           </CardContent>
         </Card>
       </div>
+      <Portfolio profile={profile} photos={portfolio} services={services} />
     </Shell>
   );
 }

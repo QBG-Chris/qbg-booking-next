@@ -91,7 +91,8 @@ export const bookingRequestSchema = detailsSchema.extend({
   serviceId: z.string().min(1).max(100),
   date: dateSchema,
   time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
-  smsConsent: z.literal(true, { error: "SMS consent is required." }),
+  // Needed only for a stylist BlendIQ sends texts for, which the server checks.
+  smsConsent: z.boolean({ error: "SMS consent is required." }),
   // Repeated on retries so the database returns the booking it already saved.
   requestKey: z.uuid().optional(),
   imageUploads: requestImageUploadsSchema.optional().default([]),
@@ -121,6 +122,16 @@ export function displayDate(value: string): string {
 }
 export function money(price: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(price);
+}
+/** A price that depends on the hair says so everywhere, so it's never taken for a quote. */
+export function servicePrice(service: Pick<Service, "price" | "price_is_from">): string {
+  return `${service.price_is_from ? "from " : ""}${money(service.price)}`;
+}
+/** In the stylist's order, then by name for any they haven't placed. */
+export function sortServices(services: Service[]): Service[] {
+  return services.toSorted(
+    (a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a.name.localeCompare(b.name),
+  );
 }
 export function duration(value: number): string {
   return [

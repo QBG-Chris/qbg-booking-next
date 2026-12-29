@@ -17,14 +17,18 @@ export function DetailsForm({
   onChange,
   onSubmit,
   images,
+  preparingImages,
   onImageChange,
+  onImagePreparing,
 }: {
   details: ClientDetails;
   errors: DetailErrors;
   onChange: (key: keyof ClientDetails, value: string) => void;
   onSubmit: () => void;
   images: RequestImageFiles;
+  preparingImages: RequestImageKind[];
   onImageChange: (kind: RequestImageKind, file?: File) => void;
+  onImagePreparing: (kind: RequestImageKind, preparing: boolean) => void;
 }) {
   const fields = [
     {
@@ -140,7 +144,12 @@ export function DetailsForm({
               </p>
             )}
           </div>
-          <RequestImageUpload images={images} onChange={onImageChange} />
+          <RequestImageUpload
+            images={images}
+            preparing={preparingImages}
+            onChange={onImageChange}
+            onPreparing={onImagePreparing}
+          />
         </form>
       </CardContent>
     </Card>

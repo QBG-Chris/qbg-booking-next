@@ -121,6 +121,12 @@ describe("booking endpoint", () => {
     expect((await POST(malformed)).status).toBe(400);
     expect(repository.createBooking).not.toHaveBeenCalled();
   });
+  it("doesn't need consent to texts for a stylist who lets clients know themself", async () => {
+    vi.mocked(repository.getProfile).mockResolvedValue({ ...demoProfile, sends_texts: false });
+    expect((await POST(request({ ...input, smsConsent: false }))).status).toBe(201);
+    const [, requester] = vi.mocked(repository.createBooking).mock.calls[0];
+    expect(requester.smsConsent).toBe(false);
+  });
   it("rejects services that do not belong to the selected stylist", async () => {
     expect((await POST(request({ ...input, serviceId: "other-tenant-service" }))).status).toBe(404);
     expect(repository.createBooking).not.toHaveBeenCalled();

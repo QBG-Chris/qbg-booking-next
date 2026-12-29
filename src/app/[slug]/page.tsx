@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { ProfilePage } from "@/components/profile-page";
 import { bookingUnavailableMessage } from "@/lib/booking";
-import { getProfile, getSocialLinks } from "@/lib/server/repository";
+import { getPortfolio, getProfile, getServices, getSocialLinks } from "@/lib/server/repository";
 import { slugSchema } from "@/lib/models";
 import type { Metadata } from "next";
 import { stylistMetadata } from "@/lib/metadata";
@@ -28,7 +28,19 @@ export async function generateMetadata({
 export default async function StylistPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   if (!slugSchema.safeParse(slug).success) notFound();
-  const [profile, socialLinks] = await Promise.all([getProfile(slug), getSocialLinks(slug)]);
+  const [profile, socialLinks, portfolio] = await Promise.all([
+    getProfile(slug),
+    getSocialLinks(slug),
+    getPortfolio(slug),
+  ]);
   if (!profile) notFound();
-  return <ProfilePage profile={profile} socialLinks={socialLinks} />;
+  return (
+    <ProfilePage
+      profile={profile}
+      socialLinks={socialLinks}
+      portfolio={portfolio}
+      // Photos can be shown without them. The booking page says so if they can't be read.
+      services={portfolio.length ? await getServices(slug).catch(() => []) : []}
+    />
+  );
 }

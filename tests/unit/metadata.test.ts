@@ -17,6 +17,12 @@ describe("stylist link previews", () => {
     ]);
   });
 
+  it("leaves BlendIQ out of the tab when the stylist hides the credit", () => {
+    const metadata = stylistMetadata({ ...demoProfile, hide_blendiq_credit: true }, options);
+    expect(metadata.title).toEqual({ absolute: "Jane Doe" });
+    expect(metadata.openGraph?.title).toBe("Jane Doe");
+  });
+
   it("falls back without a bio and trims long bios to one preview line", () => {
     expect(stylistMetadata({ ...demoProfile, bio: null }, options).description).toBe(
       "Book with Jane Doe.",

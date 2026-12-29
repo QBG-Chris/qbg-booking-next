@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { lookFonts } from "./fonts";
 import "./globals.css";
+import "./looks.css";
 
 export const metadata: Metadata = {
   title: { default: "BlendIQ Booking", template: "%s · BlendIQ Booking" },
@@ -8,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={lookFonts}>
       <body>{children}</body>
     </html>
   );

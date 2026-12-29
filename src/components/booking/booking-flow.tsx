@@ -16,7 +16,7 @@ import {
   bookingWindow,
   detailsSchema,
   duration,
-  money,
+  servicePrice,
   salonNow,
 } from "@/lib/booking";
 import {
@@ -31,7 +31,11 @@ import {
 import { saveReceipt } from "@/lib/receipt";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
-import { requestImageKinds, type RequestImageFiles } from "@/lib/request-images";
+import {
+  requestImageKinds,
+  type RequestImageFiles,
+  type RequestImageKind,
+} from "@/lib/request-images";
 
 type PendingPhotos = { receipt: Receipt; token: string };
 
@@ -58,20 +62,25 @@ const steps = [
   },
 ];
 
+/** The portfolio photo someone chose, and what it fills in for them. */
+export type Inspiration = { image: string; title: string; note: string; service?: Service };
+
 export function BookingFlow({
   profile,
   services,
   schedule,
   socialLinks,
+  inspiration,
 }: {
   profile: Profile;
   services: Service[];
   schedule: Availability[];
   socialLinks: SocialLink[];
+  inspiration?: Inspiration;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState(0);
-  const [service, setService] = useState<Service>();
+  const [step, setStep] = useState(inspiration?.service ? 1 : 0);
+  const [service, setService] = useState(inspiration?.service);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [slots, setSlots] = useState<string[]>([]);
@@ -83,7 +92,7 @@ export function BookingFlow({
     lastName: "",
     email: "",
     phone: "",
-    notes: "",
+    notes: inspiration?.note ?? "",
   });
   const [errors, setErrors] = useState<DetailErrors>({});
   const [consent, setConsent] = useState(false);
@@ -91,6 +100,8 @@ export function BookingFlow({
   const submittingRef = useRef(false);
   const [submissionError, setSubmissionError] = useState("");
   const [images, setImages] = useState<RequestImageFiles>({});
+  // Photos still being made ready. Review waits for them, so none is left out of the request.
+  const [preparingImages, setPreparingImages] = useState<RequestImageKind[]>([]);
   const [pendingPhotos, setPendingPhotos] = useState<PendingPhotos>();
   // Identifies one request across retries, so a retry can't save a second booking.
   const requestKeyRef = useRef<string | undefined>(undefined);
@@ -146,7 +157,7 @@ export function BookingFlow({
   function next() {
     if (step === 0 && service) goTo(1);
     else if (step === 1 && date && time && !loading && !availabilityError) goTo(2);
-    else if (step === 2) {
+    else if (step === 2 && !preparingImages.length) {
       const result = detailsSchema.safeParse(details);
       if (result.success) {
         setDetails(result.data);
@@ -162,7 +173,8 @@ export function BookingFlow({
     }
   }
   async function submit() {
-    if (!service || !date || !time || !consent || submittingRef.current) return;
+    if (!service || !date || !time || submittingRef.current) return;
+    if (profile.sends_texts && !consent) return;
     submittingRef.current = true;
     setSubmitting(true);
     setSubmissionError("");
@@ -245,12 +257,15 @@ export function BookingFlow({
     }
   }
   const canProceed =
-    step === 0 ? !!service : step === 1 ? !!date && !!time && !loading && !availabilityError : true;
+    step === 0
+      ? !!service
+      : step === 1
+        ? !!date && !!time && !loading && !availabilityError
+        : !preparingImages.length;
 
   return (
     <Shell
       profile={profile}
-      title={profile.display_name}
       onBack={
         pendingPhotos ? undefined : () => (step ? goTo(step - 1) : router.push(`/${profile.slug}`))
       }
@@ -349,7 +364,8 @@ export function BookingFlow({
                 setRetry((current) => current + 1);
               }}
               waitlist={
-                service && (
+                service &&
+                profile.takes_waitlist && (
                   <WaitlistForm
                     // A new day or service is a new request.
                     key={`${service.id}-${date}`}
@@ -373,7 +389,14 @@ export function BookingFlow({
               }}
               onSubmit={next}
               images={images}
+              preparingImages={preparingImages}
               onImageChange={(kind, file) => setImages((current) => ({ ...current, [kind]: file }))}
+              onImagePreparing={(kind, preparing) =>
+                setPreparingImages((current) => [
+                  ...current.filter((other) => other !== kind),
+                  ...(preparing ? [kind] : []),
+                ])
+              }
             />
           )}
           {step === 3 && service && (
@@ -411,6 +434,7 @@ export function BookingFlow({
             date={date}
             time={time}
             socialLinks={socialLinks}
+            inspiration={inspiration}
           />
         </aside>
       </div>
@@ -423,7 +447,7 @@ export function BookingFlow({
               </p>
               <p className="mt-1 truncate text-[10px] text-muted-foreground sm:text-xs">
                 {service
-                  ? `${duration(service.duration_minutes)} · ${money(service.price)}`
+                  ? `${duration(service.duration_minutes)} · ${servicePrice(service)}`
                   : "Select a service to get started"}
               </p>
             </div>

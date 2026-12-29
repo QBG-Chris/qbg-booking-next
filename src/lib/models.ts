@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bookingLooks } from "./looks";
 import type { RequestImageRecord } from "./request-images";
 
 export const slugSchema = z
@@ -39,12 +40,28 @@ const profileRowSchema = z.object({
     .regex(/^#(?:[\da-f]{3}|[\da-f]{6})$/i)
     .nullish()
     .catch(null),
+  // Null is Classic, and a look this site doesn't know yet is too.
+  look: z.enum(bookingLooks).nullish().catch(null),
+  logo_url: z.string().nullish(),
+  // The stylist's own words. Empty ones fall back to the site's, in pageWording.
+  welcome_line: z.string().trim().nullish(),
+  tagline: z.string().trim().nullish(),
+  book_label: z.string().trim().nullish(),
+  confirmation_note: z.string().trim().nullish(),
+  /** Leaves out "Powered by BlendIQ". Part of Pro, so getProfile turns it off on other plans. */
+  hide_blendiq_credit: z.boolean().nullish(),
   // How soon and how far ahead clients can book online; null means no limit.
   min_notice_hours: z.number().int().nonnegative().nullish(),
   max_days_ahead: z.number().int().positive().nullish(),
   utc_offset_minutes: z.number().int().nullish(),
   // From the stylist's private settings; getProfile adds it.
   time_zone: z.string().nullish(),
+  // From the stylist's plan, for pages that take bookings; getProfile adds them too.
+  takes_waitlist: z.boolean().default(false),
+  /** Whether BlendIQ texts clients for them. Otherwise the stylist emails or texts. */
+  sends_texts: z.boolean().default(false),
+  /** Whether BlendIQ texts people on the waitlist when a time opens up. */
+  texts_waitlist: z.boolean().default(false),
 });
 export const profileSchema = profileRowSchema.transform((row) => ({
   ...row,
@@ -59,6 +76,12 @@ export const serviceSchema = z.object({
   duration_minutes: z.coerce.number().int().positive(),
   price: z.coerce.number().nonnegative(),
   image_url: z.string().nullish(),
+  // Where it is on the menu. Null comes last, by name.
+  position: z.number().int().nullish(),
+  /** Shows "Most loved". */
+  is_featured: z.boolean().nullish(),
+  /** The price is where it starts. The stylist confirms the rest. */
+  price_is_from: z.boolean().nullish(),
   is_active: z.boolean().default(true),
 });
 export const availabilitySchema = z.object({

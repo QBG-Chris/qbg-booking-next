@@ -6,6 +6,7 @@ import { PrivacyLink } from "@/components/privacy-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -49,6 +50,7 @@ export function WaitlistForm({
   const [sending, setSending] = useState(false);
   const [flexibleDays, setFlexibleDays] = useState(0);
   const [hours, setHours] = useState<WaitlistHours>("any");
+  const [textConsent, setTextConsent] = useState(false);
   const [errors, setErrors] = useState<DetailErrors>({});
   const [error, setError] = useState("");
   // Identifies this request across retries, so a retry can't add them twice.
@@ -85,6 +87,7 @@ export function WaitlistForm({
           date,
           flexibleDays,
           hours,
+          textConsent,
           requestKey: requestKey.current,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
@@ -108,7 +111,10 @@ export function WaitlistForm({
         <CheckCircle2 />
         <AlertTitle>You’re on the waitlist</AlertTitle>
         <AlertDescription>
-          {profile.display_name} will contact you if a time opens up. This isn’t a booking yet.
+          {profile.texts_waitlist && textConsent
+            ? "You’ll get a text if a time that suits you opens up. "
+            : `${profile.display_name} will contact you if a time opens up. `}
+          This isn’t a booking yet.
         </AlertDescription>
       </Alert>
     );
@@ -223,8 +229,37 @@ export function WaitlistForm({
               </p>
             )}
           </div>
+          {profile.texts_waitlist && (
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="waitlist-texts"
+                checked={textConsent}
+                onCheckedChange={(checked) => setTextConsent(checked === true)}
+                disabled={sending}
+                aria-describedby="waitlist-texts-terms"
+                className="mt-1 size-5"
+              />
+              <div>
+                <Label htmlFor="waitlist-texts" className="cursor-pointer text-sm leading-6">
+                  Text me when a time opens up
+                  <span className="text-xs font-normal text-muted-foreground">Optional</span>
+                </Label>
+                {/* Carrier (A2P 10DLC) review expects sender, purpose, frequency, rates, and opt-out. */}
+                <p
+                  id="waitlist-texts-terms"
+                  className="mt-2 text-xs leading-6 text-muted-foreground"
+                >
+                  By checking this box, you agree to receive automated text messages about openings
+                  from {profile.display_name} through BlendIQ at the phone number you provided.
+                  Message frequency varies. Message and data rates may apply. Reply STOP to opt out
+                  or HELP for help. You can join without agreeing. <PrivacyLink />
+                </p>
+              </div>
+            </div>
+          )}
           <p className="text-xs leading-6 text-muted-foreground">
-            Your stylist may call, text or email you about an opening. <PrivacyLink />
+            Your stylist may {profile.texts_waitlist && "also "}call, text or email you about an
+            opening. {!profile.texts_waitlist && <PrivacyLink />}
           </p>
           {error && (
             <Alert variant="destructive">

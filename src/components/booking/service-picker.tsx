@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Clock, Scissors } from "lucide-react";
+import { Check, Clock, Heart } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { duration, money } from "@/lib/booking";
+import { Badge } from "@/components/ui/badge";
+import { duration, servicePrice } from "@/lib/booking";
 import type { Service } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +60,7 @@ export function ServicePicker({
                 onChange={() => onSelect(service)}
                 className="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0"
                 aria-label={service.name}
+                aria-describedby={`service-${service.id}-tag service-${service.id}-price`}
               />
               <Card
                 className={cn(
@@ -70,16 +71,31 @@ export function ServicePicker({
               >
                 <CardContent className="flex items-start gap-4 p-5">
                   {service.image_url && (
-                    <Avatar className="size-14 rounded-lg">
-                      <AvatarImage src={service.image_url} alt="" className="rounded-lg" />
-                      <AvatarFallback className="rounded-lg">
-                        <Scissors className="size-5" />
-                      </AvatarFallback>
-                    </Avatar>
+                    // eslint-disable-next-line @next/next/no-img-element -- The app has already resized it.
+                    <img
+                      src={service.image_url}
+                      alt=""
+                      loading="lazy"
+                      className="size-20 shrink-0 rounded-lg object-cover sm:size-24"
+                    />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
-                      <h2 className="text-sm leading-6 font-semibold">{service.name}</h2>
+                      <div className="min-w-0">
+                        <h2 className="text-sm leading-6 font-semibold break-words">
+                          {service.name}
+                        </h2>
+                        {service.is_featured && (
+                          <Badge
+                            id={`service-${service.id}-tag`}
+                            variant="secondary"
+                            className="mt-1"
+                          >
+                            <Heart className="fill-primary text-primary" />
+                            Most loved
+                          </Badge>
+                        )}
+                      </div>
                       <span
                         className={cn(
                           "mt-1 flex size-5 shrink-0 items-center justify-center rounded-full border",
@@ -95,12 +111,15 @@ export function ServicePicker({
                         {service.description}
                       </p>
                     )}
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      id={`service-${service.id}-price`}
+                      className="mt-4 flex flex-wrap items-center justify-between gap-2"
+                    >
                       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Clock className="size-3.5" />
                         {duration(service.duration_minutes)}
                       </span>
-                      <span className="text-sm font-semibold">{money(service.price)}</span>
+                      <span className="text-sm font-semibold">{servicePrice(service)}</span>
                     </div>
                   </div>
                 </CardContent>

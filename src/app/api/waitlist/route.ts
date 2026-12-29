@@ -20,6 +20,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This stylist is no longer available." }, { status: 404 });
     if (!profile.is_enabled)
       return NextResponse.json({ error: bookingUnavailableMessage }, { status: 409 });
+    if (!profile.takes_waitlist)
+      return NextResponse.json(
+        { error: "This stylist isn’t taking a waitlist right now. Please try another day." },
+        { status: 409 },
+      );
     if (!isWaitlistDate(input.date, profile.time_zone ?? input.timeZone))
       return NextResponse.json({ error: "Choose an upcoming date." }, { status: 400 });
     const service = (await getServices(input.slug)).find((item) => item.id === input.serviceId);
@@ -28,7 +33,12 @@ export async function POST(request: NextRequest) {
         { error: "This service is no longer available. Please choose another." },
         { status: 404 },
       );
-    await joinWaitlist(input.slug, waitlistEntry(input, service), input.requestKey);
+    await joinWaitlist(
+      input.slug,
+      waitlistEntry(input, service),
+      input.requestKey,
+      profile.texts_waitlist && input.textConsent,
+    );
     return NextResponse.json(
       { ok: true },
       { status: 201, headers: { "Cache-Control": "no-store" } },

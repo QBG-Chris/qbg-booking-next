@@ -36,6 +36,8 @@ export const waitlistRequestSchema = waitlistDetailsSchema.extend({
   date: dateSchema,
   flexibleDays: z.union(waitlistFlexibility.map((option) => z.literal(option.value))),
   hours: z.enum(Object.keys(waitlistHours) as [WaitlistHours, ...WaitlistHours[]]),
+  // Agreeing to texts about openings. Leaving it out is no.
+  textConsent: z.boolean().default(false),
   // Repeated on retries so one person isn't added twice.
   requestKey: z.uuid(),
   // The visitor's, for a stylist whose own time zone isn't known yet.

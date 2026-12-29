@@ -9,18 +9,22 @@ import {
   scheduleBlockSchema,
   serviceSchema,
   type BookingPayload,
+  type Profile,
   type SocialLink,
 } from "../models";
 import {
   BookingRequestConflict,
   BookingTimeUnavailable,
   scheduleBlockPeriods,
+  sortServices,
   timeZoneSchema,
 } from "../booking";
+import type { PortfolioPhoto } from "../portfolio";
 import type { WaitlistEntry } from "../waitlist";
 import {
   demoAvailability,
-  demoProfile,
+  demoPortfolio,
+  demoProfileFor,
   demoScheduleBlocks,
   demoServices,
   demoSocialLinks,
@@ -65,41 +69,59 @@ const publicProfileOwner = cache(async (slug: string) => {
   return data ? z.object({ user_id: z.string().min(1) }).parse(data).user_id : null;
 });
 
-const subscriptionSchema = z.object({
-  tier: z.string().nullish(),
-  status: z.string().nullish(),
-  expires_at: z.string().nullish(),
-});
+/** Without its database columns, a page still works and has the Classic look. */
+const lookColumns =
+  "look,logo_url,welcome_line,tagline,book_label,confirmation_note,hide_blendiq_credit";
+const UNDEFINED_COLUMN = "42703";
+
+const tierSchema = z.enum(["free", "plus", "pro"]);
 
 /**
- * Online booking is part of BlendIQ Pro, and without it a stylist can't open requests in the app.
- * Keep this the same as `isPro` in the app's subscription_service.dart. When the plan can't be
- * read, bookings stay open: a failed lookup shouldn't turn a paying stylist's clients away.
+ * What the stylist's plan adds to online booking, which every plan has. The database decides
+ * which plan counts, for this site as for the app. When it can't be read, everything stays on: a
+ * failed lookup shouldn't take away what a stylist pays for.
  */
-async function hasPro(slug: string): Promise<boolean> {
+async function planFeatures(
+  slug: string,
+): Promise<
+  Pick<Profile, "takes_waitlist" | "sends_texts" | "texts_waitlist"> & { hides_credit: boolean }
+> {
+  // Nobody is asked to agree to waitlist texts that may never come.
+  const everything = {
+    takes_waitlist: true,
+    sends_texts: true,
+    texts_waitlist: false,
+    hides_credit: true,
+  };
   try {
     const owner = await publicProfileOwner(slug);
-    if (!owner) return false;
-    const { data, error, status } = await privilegedDatabase()
-      .from("Subscriptions")
-      .select("tier,status,expires_at")
-      .eq("user_id", owner)
-      .maybeSingle();
+    const { data, error, status } = await privilegedDatabase().rpc("plan_tier", {
+      p_user_id: owner,
+    });
     if (error) {
-      console.error("[booking] Subscription lookup failed.", { code: error.code, status });
-      return true;
+      console.error("[booking] Plan lookup failed.", { code: error.code, status });
+      return everything;
     }
-    if (!data) return false;
-    const plan = subscriptionSchema.parse(data);
-    return (
-      ["pro", "tester"].includes(plan.tier?.toLowerCase() ?? "") &&
-      plan.status === "active" &&
-      (!plan.expires_at || new Date(plan.expires_at) >= new Date())
-    );
+    const tier = tierSchema.parse(data);
+    return {
+      takes_waitlist: tier !== "free",
+      sends_texts: tier === "pro",
+      texts_waitlist: tier === "pro" && (await textsWaitlist(owner)),
+      hides_credit: tier === "pro",
+    };
   } catch {
-    console.error("[booking] Subscription lookup failed. Check the server configuration.");
-    return true;
+    console.error("[booking] Plan lookup failed. Check the server configuration.");
+    return everything;
   }
+}
+
+/** Pro stylists choose in the app whether BlendIQ texts their waitlist. */
+async function textsWaitlist(owner: string | null): Promise<boolean> {
+  const { data, error, status } = await privilegedDatabase().rpc("texts_waitlist", {
+    p_user_id: owner,
+  });
+  if (error) console.error("[booking] Waitlist texts lookup failed.", { code: error.code, status });
+  return data === true;
 }
 
 /** Null until the app has saved it, or when it can't be read. Bookings go on without it. */
@@ -125,47 +147,52 @@ async function salonTimeZone(slug: string): Promise<string | null> {
 
 // Memoized per server render so metadata and the page share one profile read.
 export const getProfile = cache(async (slug: string) => {
-  if (isDemo) return slug === demoProfile.slug ? demoProfile : null;
+  if (isDemo) return demoProfileFor(slug);
   const client = database();
-  const { data, error } = await client
-    .from("BookingProfiles")
-    .select(
-      "id,slug,display_name,is_enabled,bio,avatar_url,phone,email,location_address,location_city,location_state,location_zip,theme,accent_color,min_notice_hours,max_days_ahead,utc_offset_minutes",
-    )
-    .eq("slug", slug)
-    .maybeSingle();
+  const read = (columns: string) =>
+    client.from("BookingProfiles").select(columns).eq("slug", slug).maybeSingle();
+  const columns =
+    "id,slug,display_name,is_enabled,bio,avatar_url,phone,email,location_address,location_city,location_state,location_zip,theme,accent_color,min_notice_hours,max_days_ahead,utc_offset_minutes";
+  let { data, error } = await read(`${columns},${lookColumns}`);
+  if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await read(columns));
   if (error) throw new Error("We couldn’t load this stylist. Please try again.");
   if (!data) return null;
   const profile = profileSchema.parse(data);
-  if (profile.is_enabled)
-    [profile.is_enabled, profile.time_zone] = await Promise.all([
-      hasPro(slug),
+  if (profile.is_enabled) {
+    const [{ hides_credit, ...features }, timeZone] = await Promise.all([
+      planFeatures(slug),
       salonTimeZone(slug),
     ]);
-  // Existing profiles store a path in the BookingProfiles storage bucket.
-  if (profile.avatar_url && !/^https?:\/\//i.test(profile.avatar_url)) {
-    profile.avatar_url = client.storage
-      .from("BookingProfiles")
-      .getPublicUrl(profile.avatar_url).data.publicUrl;
+    Object.assign(profile, features, { time_zone: timeZone });
+    profile.hide_blendiq_credit &&= hides_credit;
   }
+  const publicUrl = (path: string) =>
+    client.storage.from("BookingProfiles").getPublicUrl(path).data.publicUrl;
+  // Existing profiles store a path in the BookingProfiles storage bucket.
+  if (profile.avatar_url && !/^https?:\/\//i.test(profile.avatar_url))
+    profile.avatar_url = publicUrl(profile.avatar_url);
+  if (profile.logo_url) profile.logo_url = publicUrl(profile.logo_url);
   return profile;
 });
 export async function getServices(slug: string) {
-  if (isDemo) return slug === demoProfile.slug ? demoServices : [];
+  if (isDemo) return demoProfileFor(slug) ? demoServices : [];
   // The link alone doesn't prove whose row this is, so match its owner too.
   const owner = await publicProfileOwner(slug);
   if (!owner) return [];
   const { data, error } = await database()
     .from("BookingServices")
-    // Some existing installations omit optional fields such as image_url.
+    // Without the menu's columns, services are in order of name, as they were before it.
     // Parse and strip the returned row instead of selecting absent columns.
     .select()
     .eq("user_id", owner)
     .eq("slug", slug)
-    .eq("is_active", true)
-    .order("name");
+    .eq("is_active", true);
   if (error) throw new Error("We couldn’t load the services. Please try again.");
-  return z.array(serviceSchema).parse(data);
+  const bucket = database().storage.from("BookingProfiles");
+  return sortServices(z.array(serviceSchema).parse(data)).map((service) => ({
+    ...service,
+    image_url: service.image_url && bucket.getPublicUrl(service.image_url).data.publicUrl,
+  }));
 }
 
 const socialLinkRowSchema = z.object({
@@ -178,7 +205,7 @@ const socialLinkRowSchema = z.object({
 });
 
 export const getSocialLinks = cache(async (slug: string): Promise<SocialLink[]> => {
-  if (isDemo) return slug === demoProfile.slug ? demoSocialLinks : [];
+  if (isDemo) return demoProfileFor(slug) ? demoSocialLinks : [];
   try {
     // Establish public access before using privileged reads of the stylist's settings.
     const userId = await publicProfileOwner(slug);
@@ -213,8 +240,54 @@ export const getSocialLinks = cache(async (slug: string): Promise<SocialLink[]> 
   }
 });
 
+const portfolioRowSchema = z.object({
+  photo_id: z.string(),
+  before_path: z.string().nullish(),
+  after_path: z.string().min(1),
+  caption: z.string().trim().nullish(),
+  service_id: z.coerce.string().nullish(),
+});
+
+/**
+ * The stylist's photos, in their order. The table also says which client each photo is of, so it's
+ * private, and only what the page shows is read here.
+ */
+export const getPortfolio = cache(async (slug: string): Promise<PortfolioPhoto[]> => {
+  if (isDemo) return demoProfileFor(slug) ? demoPortfolio : [];
+  try {
+    const owner = await publicProfileOwner(slug);
+    if (!owner) return [];
+    const { data, error, status } = await privilegedDatabase()
+      .from("PortfolioPhotos")
+      .select("photo_id,before_path,after_path,caption,service_id")
+      .eq("user_id", owner)
+      .order("position")
+      .order("created_at", { ascending: false });
+    if (error) {
+      console.error("[booking] Portfolio lookup failed.", { code: error.code, status });
+      return [];
+    }
+    const bucket = database().storage.from("BookingProfiles");
+    const publicUrl = (path: string) => bucket.getPublicUrl(path).data.publicUrl;
+    return z
+      .array(portfolioRowSchema)
+      .parse(data)
+      .map((row) => ({
+        id: row.photo_id,
+        before: row.before_path ? publicUrl(row.before_path) : null,
+        after: publicUrl(row.after_path),
+        caption: row.caption || null,
+        serviceId: row.service_id ?? null,
+      }));
+  } catch {
+    // Photos are optional and must not prevent clients from booking.
+    console.error("[booking] Portfolio lookup failed. Check the server configuration.");
+    return [];
+  }
+});
+
 export async function getAvailability(slug: string) {
-  if (isDemo) return slug === demoProfile.slug ? demoAvailability : [];
+  if (isDemo) return demoProfileFor(slug) ? demoAvailability : [];
   const owner = await publicProfileOwner(slug);
   if (!owner) return [];
   const { data, error } = await database()
@@ -315,7 +388,13 @@ export async function createBooking(
  * Adds someone to the stylist's private waitlist. They become a client only when the stylist
  * books them. Retrying with the same key, or joining again for the same day, adds nothing.
  */
-export async function joinWaitlist(slug: string, entry: WaitlistEntry, requestKey: string) {
+export async function joinWaitlist(
+  slug: string,
+  entry: WaitlistEntry,
+  requestKey: string,
+  /** They agreed to texts about openings. Joining alone isn't agreeing. */
+  textConsent = false,
+) {
   if (isDemo) return;
   const failed = new Error("You couldn’t be added to the waitlist. Please try again.");
   const owner = await publicProfileOwner(slug);
@@ -327,9 +406,24 @@ export async function joinWaitlist(slug: string, entry: WaitlistEntry, requestKe
     .eq("client_phone", entry.client_phone)
     .eq("earliest_date", entry.earliest_date)
     .neq("status", "booked");
-  if (!existing.error && existing.count) return;
+  const consent = textConsent ? { texts_agreed_at: new Date().toISOString() } : {};
+  if (!existing.error && existing.count) {
+    if (!textConsent) return;
+    // They were waiting already, and agree to texts now.
+    const { error, status } = await waitlist()
+      .update(consent)
+      .eq("user_id", owner)
+      .eq("client_phone", entry.client_phone)
+      .eq("earliest_date", entry.earliest_date)
+      .neq("status", "booked")
+      .is("texts_agreed_at", null);
+    if (!error) return;
+    console.error("[waitlist] Saving consent failed.", { code: error.code, status });
+    throw failed;
+  }
   const { error, status } = await waitlist().insert({
     ...entry,
+    ...consent,
     user_id: owner,
     source: "online",
     request_key: requestKey,

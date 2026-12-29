@@ -19,7 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { PrivacyLink } from "@/components/privacy-link";
 import { StylistIdentity } from "@/components/stylist-identity";
 import { Detail } from "./appointment-overview";
-import { address, displayDate, displayTime, duration, money } from "@/lib/booking";
+import { address, displayDate, displayTime, duration, money, servicePrice } from "@/lib/booking";
 import type { ClientDetails, Profile, Service } from "@/lib/models";
 import type { RequestImageFiles } from "@/lib/request-images";
 import { RequestImagePreviews } from "./request-image-upload";
@@ -69,7 +69,7 @@ export function Review({
               icon={Scissors}
               label="Service"
               value={service.name}
-              subtitle={`${duration(service.duration_minutes)} · ${money(service.price)}`}
+              subtitle={`${duration(service.duration_minutes)} · ${servicePrice(service)}`}
             />
             <Detail
               icon={CalendarDays}
@@ -91,39 +91,48 @@ export function Review({
             <RequestImagePreviews images={images} />
             <Separator />
             <div className="flex justify-between text-sm">
-              <span>Service total</span>
+              <span>{service.price_is_from ? "Starting price" : "Service total"}</span>
               <span className="text-lg font-semibold">{money(service.price)}</span>
             </div>
           </div>
         </CardContent>
       </Card>
-      <div className="flex items-start gap-3">
-        <Checkbox
-          id="sms-consent"
-          checked={consent}
-          onCheckedChange={(checked) => onConsent(checked === true)}
-          disabled={submitting || bookingSent}
-          aria-describedby="sms-consent-terms"
-          className="mt-1 size-5"
-        />
-        <div>
-          <Label htmlFor="sms-consent" className="cursor-pointer text-sm leading-6">
-            Consent to SMS communications
-          </Label>
-          {/* Carrier (A2P 10DLC) review expects sender, purpose, frequency, rates, and opt-out. */}
-          <p id="sms-consent-terms" className="mt-2 text-xs leading-6 text-muted-foreground">
-            By checking this box, you agree to receive text messages about this appointment from{" "}
-            {profile.display_name} through BlendIQ at the phone number you provided. Message
-            frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for
-            help. Check the box to continue. <PrivacyLink />
-          </p>
+      {profile.sends_texts && (
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="sms-consent"
+            checked={consent}
+            onCheckedChange={(checked) => onConsent(checked === true)}
+            disabled={submitting || bookingSent}
+            aria-describedby="sms-consent-terms"
+            className="mt-1 size-5"
+          />
+          <div>
+            <Label htmlFor="sms-consent" className="cursor-pointer text-sm leading-6">
+              Consent to SMS communications
+            </Label>
+            {/* Carrier (A2P 10DLC) review expects sender, purpose, frequency, rates, and opt-out. */}
+            <p id="sms-consent-terms" className="mt-2 text-xs leading-6 text-muted-foreground">
+              By checking this box, you agree to receive text messages about this appointment from{" "}
+              {profile.display_name} through BlendIQ at the phone number you provided. Message
+              frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for
+              help. Check the box to continue. <PrivacyLink />
+            </p>
+          </div>
         </div>
-      </div>
+      )}
       <Alert>
         <Info />
         <AlertTitle>Your stylist will review your request</AlertTitle>
         <AlertDescription>
-          You’ll get a text when they confirm it, move it to another time, or can’t take it.
+          {profile.sends_texts ? (
+            "You’ll get a text when they confirm it, move it to another time, or can’t take it."
+          ) : (
+            <>
+              {profile.display_name} will email or text you when they confirm it, move it to another
+              time, or can’t take it. <PrivacyLink />
+            </>
+          )}
         </AlertDescription>
       </Alert>
       {error && (
@@ -152,7 +161,11 @@ export function Review({
         >
           Edit
         </Button>
-        <Button disabled={submitting || !consent} onClick={onConfirm} className="h-11 flex-2">
+        <Button
+          disabled={submitting || (profile.sends_texts && !consent)}
+          onClick={onConfirm}
+          className="h-11 flex-2"
+        >
           {submitting && <LoaderCircle className="animate-spin" />}
           {submitting
             ? bookingSent

@@ -4,9 +4,14 @@ import { cn } from "@/lib/utils";
 
 export function StylistAvatar({ profile, large = false }: { profile: Profile; large?: boolean }) {
   return (
-    <Avatar className={cn("size-12 ring-4 ring-secondary", large && "size-28 text-3xl")}>
+    <Avatar className={cn("size-12 ring-4 ring-secondary", large && "size-28")}>
       {profile.avatar_url && <AvatarImage src={profile.avatar_url} alt={profile.display_name} />}
-      <AvatarFallback className="bg-secondary font-semibold text-secondary-foreground">
+      <AvatarFallback
+        className={cn(
+          "bg-secondary font-semibold text-secondary-foreground",
+          large && "font-heading text-3xl",
+        )}
+      >
         {profile.display_name
           .split(/\s+/)
           .map((word) => word[0])
