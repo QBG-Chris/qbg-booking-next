@@ -20,11 +20,13 @@ import {
   timeZoneSchema,
 } from "../booking";
 import type { PortfolioPhoto } from "../portfolio";
+import { punchCardSchema, type PunchCard } from "../punch-cards";
 import type { WaitlistEntry } from "../waitlist";
 import {
   demoAvailability,
   demoPortfolio,
   demoProfileFor,
+  demoPunchCards,
   demoScheduleBlocks,
   demoServices,
   demoSocialLinks,
@@ -283,6 +285,30 @@ export const getPortfolio = cache(async (slug: string): Promise<PortfolioPhoto[]
   } catch {
     // Photos are optional and must not prevent clients from booking.
     console.error("[booking] Portfolio lookup failed. Check the server configuration.");
+    return [];
+  }
+});
+
+/**
+ * The punch cards the stylist shows here. The function only answers the server, and leaves out
+ * everything about who has one.
+ */
+export const getPunchCards = cache(async (slug: string): Promise<PunchCard[]> => {
+  if (isDemo) return demoProfileFor(slug) ? demoPunchCards : [];
+  try {
+    const owner = await publicProfileOwner(slug);
+    if (!owner) return [];
+    const { data, error, status } = await privilegedDatabase().rpc("punch_card_offers", {
+      p_user_id: owner,
+    });
+    if (error) {
+      console.error("[booking] Punch card lookup failed.", { code: error.code, status });
+      return [];
+    }
+    return z.array(punchCardSchema).parse(data);
+  } catch {
+    // Offers are optional and must not prevent clients from booking.
+    console.error("[booking] Punch card lookup failed. Check the server configuration.");
     return [];
   }
 });
