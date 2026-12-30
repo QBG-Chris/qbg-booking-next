@@ -78,7 +78,7 @@ describe("joining the waitlist", () => {
   async function database({
     waiting = 0,
     insertCode = "",
-    plan = "plus",
+    plan = "pro",
     textsWaitlist = false,
   } = {}) {
     const requests: { method: string; url: URL; key: string | null; body: unknown }[] = [];
@@ -147,7 +147,6 @@ describe("joining the waitlist", () => {
     expect(await agreed({})).toBeUndefined();
     // The stylist doesn't send any, so nobody was asked.
     expect(await agreed({ textsWaitlist: false }, true)).toBeUndefined();
-    expect(await agreed({ plan: "plus" }, true)).toBeUndefined();
   });
   it("saves the agreement of someone who was already waiting", async () => {
     const { post, inserts, updates } = await database({

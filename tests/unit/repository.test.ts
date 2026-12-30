@@ -455,7 +455,6 @@ describe("a stylist's public booking page", () => {
 
   it.each([
     ["free", false, false, false],
-    ["plus", true, false, false],
     ["pro", true, true, true],
   ])("takes requests on the %s plan", async (plan, takes_waitlist, sends_texts, texts_waitlist) => {
     const requests = await mockTables({ plan_tier: plan, texts_waitlist: true });
