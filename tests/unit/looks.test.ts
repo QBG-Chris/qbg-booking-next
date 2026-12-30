@@ -110,7 +110,6 @@ describe("a stylist's look from the database", () => {
 
   it.each([
     ["pro", true],
-    ["plus", false],
     ["free", false],
     // A failed lookup shouldn't take away what a stylist pays for.
     [null, true],

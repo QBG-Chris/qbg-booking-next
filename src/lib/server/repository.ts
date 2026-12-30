@@ -74,7 +74,8 @@ const lookColumns =
   "look,logo_url,welcome_line,tagline,book_label,confirmation_note,hide_blendiq_credit";
 const UNDEFINED_COLUMN = "42703";
 
-const tierSchema = z.enum(["free", "plus", "pro"]);
+/** What a stylist can do on their own. Someone on a salon's Teams has Pro here. */
+const tierSchema = z.enum(["free", "pro"]);
 
 /**
  * What the stylist's plan adds to online booking, which every plan has. The database decides
@@ -102,12 +103,12 @@ async function planFeatures(
       console.error("[booking] Plan lookup failed.", { code: error.code, status });
       return everything;
     }
-    const tier = tierSchema.parse(data);
+    const isPro = tierSchema.parse(data) === "pro";
     return {
-      takes_waitlist: tier !== "free",
-      sends_texts: tier === "pro",
-      texts_waitlist: tier === "pro" && (await textsWaitlist(owner)),
-      hides_credit: tier === "pro",
+      takes_waitlist: isPro,
+      sends_texts: isPro,
+      texts_waitlist: isPro && (await textsWaitlist(owner)),
+      hides_credit: isPro,
     };
   } catch {
     console.error("[booking] Plan lookup failed. Check the server configuration.");
