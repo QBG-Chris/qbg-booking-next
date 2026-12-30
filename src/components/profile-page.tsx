@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowRight, Mail, Phone } from "lucide-react";
 import { Portfolio } from "./portfolio";
+import { PunchCards } from "./punch-cards";
 import { Shell } from "./shell";
 import { StylistAvatar } from "./stylist-identity";
 import { StylistLocation } from "./stylist-location";
@@ -14,6 +15,7 @@ import { bookingUnavailableMessage } from "@/lib/booking";
 import { longestWord, pageWording } from "@/lib/looks";
 import type { Profile, Service, SocialLink } from "@/lib/models";
 import type { PortfolioPhoto } from "@/lib/portfolio";
+import type { PunchCard } from "@/lib/punch-cards";
 import { cn } from "@/lib/utils";
 
 export function ProfilePage({
@@ -21,12 +23,14 @@ export function ProfilePage({
   socialLinks,
   portfolio = [],
   services = [],
+  punchCards = [],
 }: {
   profile: Profile;
   socialLinks: SocialLink[];
   portfolio?: PortfolioPhoto[];
   /** What the portfolio's photos can book. */
   services?: Service[];
+  punchCards?: PunchCard[];
 }) {
   const { welcomeLine, tagline, bookLabel } = pageWording(profile);
   return (
@@ -78,6 +82,7 @@ export function ProfilePage({
                   <span className="min-w-0 break-words">{bookLabel}</span>
                   <ArrowRight className="size-4" />
                 </Link>
+                <PunchCards cards={punchCards} />
               </>
             ) : (
               <p className="text-sm leading-7 font-medium">{bookingUnavailableMessage}</p>

@@ -1,5 +1,6 @@
 import { bookingLooks } from "./looks";
 import type { PortfolioPhoto } from "./portfolio";
+import type { PunchCard } from "./punch-cards";
 import type { Availability, Profile, ScheduleBlock, Service, SocialLink } from "./models";
 
 export const demoProfile: Profile = {
@@ -94,6 +95,17 @@ export const demoPortfolio: PortfolioPhoto[] = [
   before: `/demo/${name}-before.webp`,
   after: `/demo/${name}-after.webp`,
 }));
+export const demoPunchCards: PunchCard[] = [
+  {
+    id: "00000000-0000-4000-8000-000000000011",
+    name: "Blowout card",
+    punches: 9,
+    reward: "free_service",
+    rewardValue: null,
+    services: ["Wash & blowout"],
+    minSpend: null,
+  },
+];
 export const demoAvailability: Availability[] = Array.from({ length: 7 }, (_, day) => ({
   exception_id: day + 1,
   stylist_slug: "jane-doe",
